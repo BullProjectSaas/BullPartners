@@ -416,3 +416,8 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .trend small { font-weight: 600; font-size: 12px; min-width: 50px; text-align: right; }
 .trend-tip { top: 30px; right: 0; transform: none; min-width: 170px; text-align: left; }
 @media (max-width: 900px) { .kpis { grid-template-columns: 1fr 1fr; } }
+
+.qbtn { border-color: #7C3AED55; color: #7C3AED; background: #7C3AED0D; }
+.qbtn:hover { background: #7C3AED1A; }
+.callout.q { background: #7C3AED12; color: #6D28D9; }
+:root[data-theme="dark"] .callout.q { color: #C4B5FD; }

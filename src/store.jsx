@@ -605,6 +605,9 @@ function buildActions(mutate, getUser, getDb) {
     setExcludedCampaigns(clientId, list) {
       mutate((db) => { const c = db.clients.find((x) => x.id === clientId); if (c) c.excludedCampaigns = list })
     },
+    notifyQualified(clientId, lead, label) {
+      mutate((db) => { notify(db, staffFor(db, clientId), `${getUser()?.name} marcó "${label}": ${lead.name || lead.ref}`, `#/sales?ref=${lead.ref}`) })
+    },
     notifySale(clientId, lead) {
       mutate((db) => { notify(db, staffFor(db, clientId), `${getUser()?.name} registró una venta: ${lead.name || lead.ref} (${fmtMoney(lead.amount)})`, `#/sales?ref=${lead.ref}`) })
     },

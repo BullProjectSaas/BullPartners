@@ -7,7 +7,7 @@ import ApprovalsPage, { DelivCard } from './Deliverables.jsx'
 import ReportsPage from './Reports.jsx'
 import FilesPage from './Files.jsx'
 
-function SalesConnection({ f, conn, setConn }) {
+function SalesConnection({ f, setF, conn, setConn }) {
   const [accounts, setAccounts] = useState(null)
   const [err, setErr] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -46,6 +46,9 @@ function SalesConnection({ f, conn, setConn }) {
           <Field label="Nombre de la hoja"><input value={conn.sheetName} onChange={set('sheetName')} /></Field>
           <Field label="Píxel (ID del conjunto de datos)"><input value={conn.pixel} inputMode="numeric" onChange={set('pixel')} /></Field>
         </div>
+        <Field label="Nombre de la calificación" hint="Lo que ve el cliente en el botón. A Meta siempre se envía el evento LeadCalificado.">
+          <input value={f.qualifyLabel || ''} placeholder="Ej.: Visita presencial y planos aprobados" onChange={(e) => setF({ ...f, qualifyLabel: e.target.value })} />
+        </Field>
         <Field label="Token de API de conversiones" hint={conn.hasCapi ? 'Ya hay un token guardado. Dejalo vacío para mantenerlo.' : 'Events Manager → píxel → Configuración → Generar token de acceso.'}>
           <input type="password" autoComplete="new-password" name="mf-capi-token" value={conn.capi} placeholder={conn.hasCapi ? '••••••••' : 'EAA…'} onChange={set('capi')} />
         </Field>

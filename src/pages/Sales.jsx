@@ -9,7 +9,8 @@ function LeadCard({ lead, client, onChange }) {
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  useEffect(() => { setAmount(''); setMsg('') }, [lead.ref])
+  const [qMsg, setQMsg] = useState('')
+  useEffect(() => { setAmount(''); setMsg(''); setQMsg('') }, [lead.ref])
   const staff = user.role !== 'client'
   const extra = Object.entries(lead.data || {})
 
@@ -33,6 +34,18 @@ function LeadCard({ lead, client, onChange }) {
     } catch (err) { setMsg('Error: ' + err.message) }
     setBusy(false)
   }
+  const qLabel = client.qualifyLabel?.trim() || 'Lead calificado'
+  const qualify = async (undoIt) => {
+    if (undoIt && !confirm(`¿Quitar "${qLabel}"? (El evento ya enviado a Meta no se borra)`)) return
+    setBusy(true)
+    try {
+      const r = await sheetApi(client, { action: 'qualify', ref: lead.ref, label: qLabel, ...(undoIt ? { undo: '1' } : {}) })
+      onChange(r.lead)
+      if (!undoIt) actions.notifyQualified(client.id, r.lead, qLabel)
+      setQMsg(undoIt ? '' : r.meta?.sent ? 'Enviado a Meta ✓' : r.meta?.skipped ? '' : staff ? 'Meta rechazó el envío: ' + (r.meta?.error || '') : '')
+    } catch (err) { alert(err.message) }
+    setBusy(false)
+  }
   const undo = async () => {
     if (!confirm('¿Deshacer esta venta? (La compra ya enviada a Meta no se puede borrar)')) return
     setBusy(true)
@@ -47,8 +60,14 @@ function LeadCard({ lead, client, onChange }) {
           <h2>{lead.name || 'Sin nombre'}</h2>
           <p className="muted sm">Ref <b>{lead.ref}</b> · {fmtDate(lead.date)}{lead.ad && <> · Anuncio: <b>{lead.ad}</b></>}</p>
         </div>
-        {lead.sold && <Badge color="#16A34A">✓ Vendido · {fmtMoney(lead.amount)}</Badge>}
+        <div className="row gap-s wrap">
+          {lead.qualified && <Badge color="#7C3AED">⭐ {qLabel}</Badge>}
+          {lead.sold && <Badge color="#16A34A">✓ Vendido · {fmtMoney(lead.amount)}</Badge>}
+        </div>
       </div>
+      {!lead.sold && (lead.qualified
+        ? <div className="callout q mt-s row between wrap gap"><span>⭐ Marcado como "{qLabel}". {qMsg}</span><button className="link" disabled={busy} onClick={() => qualify(true)}>Quitar</button></div>
+        : <button className="btn qbtn mt-s" disabled={busy} onClick={() => qualify(false)}>⭐ {qLabel}</button>)}
       {extra.length > 0 && <dl className="lead-data">{extra.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       {lead.sold ? (
         <div className="callout ok mt-s row between wrap gap">
@@ -165,6 +184,7 @@ export default function SalesPage() {
         <div className="stats4 card mb">
           {sum?.hasSpend && <Stat label="Inversión" value={fmtMoney(t.spend)} />}
           <Stat label="Leads" value={t ? t.leads : '…'} sub={sum?.hasSpend && t.cpl != null ? `${fmtMoney(t.cpl)} por lead` : null} />
+          <Stat label={client.qualifyLabel?.trim() || 'Calificados'} value={t ? t.qualified || 0 : '…'} color="#7C3AED" sub={sum?.hasSpend && t?.cpq != null ? `${fmtMoney(t.cpq)} c/u` : null} />
           <Stat label="Ventas" value={t ? t.sales : '…'} color="#16A34A" sub={sum?.hasSpend && t.cps != null ? `${fmtMoney(t.cps)} por venta` : null} />
           <Stat label="Facturación" value={t ? fmtMoney(t.revenue) : '…'} />
           {sum?.hasSpend && <Stat label="ROAS" value={fmtRoas(t.roas)} color={t.roas >= 1 ? '#16A34A' : t.roas != null ? '#DC2626' : undefined} />}
@@ -237,10 +257,10 @@ const fmtRoas = (v) => (v == null ? '—' : v.toFixed(1).replace('.', ',') + 'x'
 const fmtDays = (v) => (v == null ? '—' : v < 1 ? 'mismo día' : Math.round(v) + (Math.round(v) === 1 ? ' día' : ' días'))
 
 function recalcTotal(sum, isOn) {
-  const t = { leads: 0, sales: 0, revenue: 0, spend: sum.hasSpend ? 0 : null }
+  const t = { leads: 0, qualified: 0, sales: 0, revenue: 0, spend: sum.hasSpend ? 0 : null }
   let days = 0, dn = 0
   for (const c of sum.campaigns.filter((c) => isOn(c.campaign))) {
-    t.leads += c.leads; t.sales += c.sales; t.revenue += c.revenue
+    t.leads += c.leads; t.qualified += c.qualified || 0; t.sales += c.sales; t.revenue += c.revenue
     if (sum.hasSpend) t.spend += c.spend || 0
     if (c.avgDays != null) { days += c.avgDays * c.sales; dn += c.sales }
   }
@@ -248,6 +268,7 @@ function recalcTotal(sum, isOn) {
   t.roas = t.spend ? t.revenue / t.spend : null
   t.cpl = t.spend != null && t.leads ? t.spend / t.leads : null
   t.cps = t.spend != null && t.sales ? t.spend / t.sales : null
+  t.cpq = t.spend != null && t.qualified ? t.spend / t.qualified : null
   t.avgDays = dn ? days / dn : null
   return t
 }

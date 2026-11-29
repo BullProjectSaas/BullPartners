@@ -123,7 +123,7 @@ export default function OverviewPage() {
       {clients.length ? (
         <div className="card flush ov-wrap">
           <table className="ov">
-            <thead><tr><th>Cliente</th><th className="l">Campañas</th><th>Inversión</th><th>Leads</th><th>CPL</th><th>Ventas</th><th>Facturación</th><th>ROAS</th><th>Días a venta</th><th>Tendencia CPL</th></tr></thead>
+            <thead><tr><th>Cliente</th><th className="l">Campañas</th><th>Inversión</th><th>Leads</th><th>CPL</th><th>Calificados</th><th>Ventas</th><th>Facturación</th><th>ROAS</th><th>Días a venta</th><th>Tendencia CPL</th></tr></thead>
             <tbody>
               {sorted.map((c) => {
                 const d = data[c.id] || {}
@@ -141,12 +141,13 @@ export default function OverviewPage() {
                             : camps.active ? <span className="pill on"><i />{camps.active} activa{camps.active > 1 ? 's' : ''}</span>
                               : <span className="pill off"><i />Pausadas</span>}
                     </td>
-                    {d.error ? <td colSpan="8" className="neg sm">{d.error}</td>
-                      : !t ? <td colSpan="8" className="muted sm">{d.none ? 'Conectá su planilla en Editar cliente' : 'Cargando…'}</td>
+                    {d.error ? <td colSpan="9" className="neg sm">{d.error}</td>
+                      : !t ? <td colSpan="9" className="muted sm">{d.none ? 'Conectá su planilla en Editar cliente' : 'Cargando…'}</td>
                         : <>
                           <td>{t.spend ? fmtMoney(t.spend) : '—'}</td>
                           <td>{t.leads || '—'}</td>
                           <td>{t.cpl != null ? fmtMoney(t.cpl) : '—'}</td>
+                          <td title={c.qualifyLabel || 'Lead calificado'}>{t.qualified || '—'}</td>
                           <td>{t.sales || '—'}</td>
                           <td>{t.revenue ? fmtMoney(t.revenue) : '—'}</td>
                           <td className={t.roas == null ? '' : t.roas >= 1 ? 'pos' : 'neg'}>{roasTxt(t.roas)}</td>

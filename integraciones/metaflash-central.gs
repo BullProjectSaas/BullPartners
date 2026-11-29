@@ -47,6 +47,7 @@ function doGet(e) {
     if (p.action === 'meta') return mfOut_(mfMeta_(p.path))
     if (p.action === 'spend') { var rg = mfRango_(p); var sp = mfInversion_(rg.since, rg.until); return mfOut_({ hasSpend: !!sp.rows, rows: sp.rows || [], daily: sp.daily || [], error: sp.error || null }) }
     if (p.action === 'capi') return mfOut_(mfReenviar_(p.ref))
+    if (p.action === 'qualify') return mfOut_(mfCalificar_(p.ref, p.label, p.undo === '1'))
     return mfOut_({ error: 'Acción desconocida' })
   } catch (err) {
     return mfOut_({ error: String(err && err.message || err) })
@@ -133,7 +134,7 @@ function mfCols_(headers) {
     campaign: find(/utm_campaign/i), adset: find(/utm_term/i), ad: find(/utm_content/i),
     fbclid: find(/fbclid/i), fbp: find(/^_?fbp$/i), fbc: find(/^_?fbc$/i), page: find(/p[aá]gina|^url/i),
     phone: find(/tel[eé]fono|whats|celular|^tel$/i), email: find(/e-?mail|correo/i), ua: find(/agent/i),
-    sold: find(/^venta$/i), amount: find(/^monto/i), soldDate: find(/^fecha\s*(de\s*)?venta/i),
+    sold: find(/^venta$/i), amount: find(/^monto/i), soldDate: find(/^fecha\s*(de\s*)?venta/i), qualified: find(/^calificado$/i),
   }
 }
 
@@ -167,13 +168,15 @@ function mfLead_(t, row) {
   var data = {}
   t.headers.forEach(function (h, i) {
     var k = String(h).trim()
-    if (k && row[i] !== '' && row[i] != null && !/utm|fbclid|fbc|fbp|p[aá]gina|agent|^venta$|^monto|^ref|^fecha|^nombre|^meta$/i.test(k)) data[k] = get(i)
+    if (k && row[i] !== '' && row[i] != null && !/utm|fbclid|fbc|fbp|p[aá]gina|agent|^venta$|^monto|^ref|^fecha|^nombre|^meta$|^calificado$/i.test(k)) data[k] = get(i)
   })
   return {
     ref: get(c.ref), name: get(c.name), date: mfFecha_(c.date >= 0 ? row[c.date] : ''),
     campaign: get(c.campaign), adset: get(c.adset), ad: get(c.ad), data: data,
     sold: c.sold >= 0 && mfVendido_(row[c.sold]), amount: c.amount >= 0 ? mfMonto_(row[c.amount]) : 0,
     soldDate: c.soldDate >= 0 ? mfFecha_(row[c.soldDate]) : '',
+    qualified: c.qualified >= 0 && String(row[c.qualified] || '').trim() !== '',
+    qualifiedDate: c.qualified >= 0 ? mfFecha_(row[c.qualified]) : '',
   }
 }
 
@@ -365,8 +368,8 @@ function mfFilas_(rango) {
     var row = t.values[r]
     if (!String(row[t.c.ref] || '').trim()) continue
     var l = mfLead_(t, row)
-    if (!dentro(l.date) && !(l.sold && dentro(l.soldDate || l.date))) continue
-    out.push({ ref: l.ref, name: l.name, date: l.date, campaign: l.campaign, adset: l.adset, ad: l.ad, sold: l.sold, amount: l.amount, soldDate: l.soldDate })
+    if (!dentro(l.date) && !(l.sold && dentro(l.soldDate || l.date)) && !(l.qualified && dentro(l.qualifiedDate || l.date))) continue
+    out.push({ ref: l.ref, name: l.name, date: l.date, campaign: l.campaign, adset: l.adset, ad: l.ad, sold: l.sold, amount: l.amount, soldDate: l.soldDate, qualified: l.qualified, qualifiedDate: l.qualifiedDate })
   }
   return { rows: out }
 }
@@ -411,6 +414,30 @@ function mfSha_(v) {
 }
 
 function mfPurchase_(t, row, lead) {
+  return mfEnviarEvento_(t, row, lead, 'Purchase', 'purchase_' + lead.ref, { value: lead.amount, currency: MF.CURRENCY, content_name: lead.ad || '' })
+}
+
+/* Lead calificado: marca la planilla y envía el evento LeadCalificado (mismo nombre para todos los clientes). */
+function mfCalificar_(ref, label, undo) {
+  var t = mfLeer_()
+  var r = mfFila_(t, ref)
+  if (r < 0) return { error: 'No encontré ese código en la planilla.' }
+  var col = t.c.qualified >= 0 ? t.c.qualified : mfColumna_(t, 'Calificado')
+  if (undo) {
+    t.sh.getRange(r + 1, col + 1).setValue('')
+    t.values[r][col] = ''; t.c.qualified = col
+    return { lead: mfLead_(t, t.values[r]) }
+  }
+  var ya = String(t.values[r][col] || '').trim() !== ''
+  var fecha = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm')
+  t.sh.getRange(r + 1, col + 1).setValue(fecha)
+  t.values[r][col] = fecha; t.c.qualified = col
+  var lead = mfLead_(t, t.values[r])
+  var meta = ya ? { skipped: true } : mfEnviarEvento_(t, t.values[r], lead, 'LeadCalificado', 'qualified_' + lead.ref, { content_name: lead.ad || '', content_category: String(label || 'Lead calificado') })
+  return { lead: lead, meta: meta }
+}
+
+function mfEnviarEvento_(t, row, lead, eventName, eventId, customData) {
   if (!/^\d+$/.test(String(MF.PIXEL_ID).trim())) return { sent: false, error: 'Falta configurar el píxel' }
   if (!/^EAA/.test(String(MF.CAPI_TOKEN).trim())) return { sent: false, error: 'Falta configurar el token de CAPI' }
   var c = t.c
@@ -427,12 +454,12 @@ function mfPurchase_(t, row, lead) {
   if (lead.name) user.fn = [mfSha_(lead.name.split(' ')[0].toLowerCase())]
   user.external_id = [mfSha_(lead.ref)]
   var event = {
-    event_name: 'Purchase',
+    event_name: eventName,
     event_time: Math.floor(Date.now() / 1000),
-    event_id: 'purchase_' + lead.ref,
+    event_id: eventId,
     action_source: ua ? 'website' : 'system_generated',
     user_data: user,
-    custom_data: { value: lead.amount, currency: MF.CURRENCY, content_name: lead.ad || '' },
+    custom_data: customData,
   }
   if (ua) { user.client_user_agent = ua; event.event_source_url = cell(c.page) || 'https://sociosdetoros.com' }
   var resp
@@ -448,7 +475,7 @@ function mfPurchase_(t, row, lead) {
   var msg = null
   if (!ok) {
     try { var e = JSON.parse(body).error; msg = (e.error_user_msg || e.message) + ' (código ' + e.code + (e.error_subcode ? '/' + e.error_subcode : '') + ')' } catch (x) { msg = body.slice(0, 300) }
-    console.log('Meta rechazó la venta ' + lead.ref + ': ' + body)
+    console.log('Meta rechazó ' + eventName + ' ' + lead.ref + ': ' + body)
   }
   return { sent: ok, error: msg, response: ok ? body.slice(0, 200) : null }
 }

@@ -11,13 +11,14 @@ export function computeSummary(rows, spend, since, until) {
   }
   for (const l of rows || []) {
     const saleDay = String(l.soldDate || l.date || '').slice(0, 10)
-    const leadIn = inR(l.date), saleIn = l.sold && inR(saleDay)
-    if (!leadIn && !saleIn) continue
+    const leadIn = inR(l.date), saleIn = l.sold && inR(saleDay), qualIn = l.qualified && inR(l.qualifiedDate || l.date)
+    if (!leadIn && !saleIn && !qualIn) continue
     const ck = key(l.campaign), ak = ck + '|' + key(l.ad)
     const cmp = camps[ck] || (camps[ck] = blank({ campaign: l.campaign }))
     const ad = ads[ak] || (ads[ak] = blank({ ad: l.ad, campaign: l.campaign, adset: l.adset }))
     for (const o of [cmp, ad, total]) {
       if (leadIn) o.leads++
+      if (qualIn) o.qualified++
       if (saleIn) {
         o.sales++; o.revenue += Number(l.amount) || 0
         if (l.soldDate && l.date) { o._days += (new Date(l.soldDate) - new Date(l.date)) / 86400000; o._dn++ }
@@ -49,12 +50,13 @@ export function computeSummary(rows, spend, since, until) {
   }
 }
 
-function blank(o) { return Object.assign(o, { leads: 0, sales: 0, revenue: 0, spend: null, _days: 0, _dn: 0 }) }
+function blank(o) { return Object.assign(o, { leads: 0, qualified: 0, sales: 0, revenue: 0, spend: null, _days: 0, _dn: 0 }) }
 function finish(o) {
   o.closeRate = o.leads ? o.sales / o.leads : null
   o.roas = o.spend ? o.revenue / o.spend : null
   o.cpl = o.spend != null && o.leads ? o.spend / o.leads : null
   o.cps = o.spend != null && o.sales ? o.spend / o.sales : null
+  o.cpq = o.spend != null && o.qualified ? o.spend / o.qualified : null
   o.avgDays = o._dn ? o._days / o._dn : null
   delete o._days; delete o._dn
   return o
