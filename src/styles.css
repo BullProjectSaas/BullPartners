@@ -421,3 +421,8 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .qbtn:hover { background: #7C3AED1A; }
 .callout.q { background: #7C3AED12; color: #6D28D9; }
 :root[data-theme="dark"] .callout.q { color: #C4B5FD; }
+
+/* Celular: el menú usa el alto visible real (sin quedar debajo de la barra del navegador) */
+@media (max-width: 900px) {
+  .side { height: 100vh; height: 100dvh; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+}
