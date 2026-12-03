@@ -73,6 +73,13 @@ service cloud.firestore {
       allow read: if staff();
       allow write: if admin();
     }
+    // Finanzas de la agencia: solo administradores.
+    match /billing/{id} {
+      allow read, write: if admin();
+    }
+    match /charges/{id} {
+      allow read, write: if admin();
+    }
     match /meta/integration {
       allow read, write: if admin();
     }

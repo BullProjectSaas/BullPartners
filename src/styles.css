@@ -426,3 +426,18 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 @media (max-width: 900px) {
   .side { height: 100vh; height: 100dvh; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 }
+
+/* Finanzas */
+.kpis.fin { grid-template-columns: repeat(5, 1fr); }
+.kpi small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.fin-grid { grid-template-columns: 1.6fr 1fr; }
+.fin-up { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line2); cursor: pointer; }
+.fin-up:first-of-type { border-top: 0; }
+.fin-up .r { text-align: right; }
+.ov tr.static { cursor: default; }
+.fin-t { min-width: 760px; }
+.pill.late { color: #DC2626; background: #DC262614; border-color: #DC262633; }
+.chart .axis.strong { fill: var(--text); font-weight: 600; }
+.link.neg { color: #DC2626; }
+@media (max-width: 900px) { .kpis.fin { grid-template-columns: 1fr 1fr; } .fin-grid { grid-template-columns: 1fr; } }
+.fin-note { max-width: 320px; white-space: normal !important; font-size: 12.5px; }

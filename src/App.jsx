@@ -10,6 +10,7 @@ import CalendarPage from './pages/Calendar.jsx'
 import FilesPage from './pages/Files.jsx'
 import SalesPage from './pages/Sales.jsx'
 import OverviewPage from './pages/Overview.jsx'
+import FinancePage from './pages/Finance.jsx'
 import WorkflowsPage from './pages/Workflows.jsx'
 import TeamPage from './pages/Team.jsx'
 
@@ -51,7 +52,7 @@ function Login() {
 }
 
 const STAFF_NAV = [
-  ['', '🏠', 'Inicio'], ['clients', '👥', 'Clientes'], ['tasks', '✓', 'Tareas'], ['approvals', '🖼', 'Aprobaciones'], ['overview', '📈', 'Panorama'],
+  ['', '🏠', 'Inicio'], ['clients', '👥', 'Clientes'], ['tasks', '✓', 'Tareas'], ['approvals', '🖼', 'Aprobaciones'], ['overview', '📈', 'Panorama'], ['finance', '💵', 'Finanzas'],
   ['calendar', '📅', 'Calendario'], ['reports', '📊', 'Reportes'], ['files', '📁', 'Archivos'], ['workflows', '🧩', 'Flujos'], ['team', '⚙︎', 'Equipo'],
 ]
 const CLIENT_NAV = [['', '🏠', 'Inicio'], ['sales', '💰', 'Ventas'], ['approvals', '✅', 'Aprobar'], ['reports', '📊', 'Reportes'], ['files', '📁', 'Archivos'], ['calendar', '📅', 'Calendario']]
@@ -81,7 +82,7 @@ export default function App() {
     lastBg = parts.join('/')
   }
   page = page || ''
-  const nav = staff ? STAFF_NAV.filter(([k]) => (k !== 'team' && k !== 'workflows') || user.role === 'admin') : CLIENT_NAV
+  const nav = staff ? STAFF_NAV.filter(([k]) => (k !== 'team' && k !== 'workflows' && k !== 'finance') || user.role === 'admin') : CLIENT_NAV
   const unread = view.notifications.filter((n) => !n.read).length
   const pendingApprovals = view.deliverables.filter((d) => d.status === (staff ? 'cambios' : 'aprobacion')).length
   const unreadReports = !staff ? view.reports.filter((r) => !r.readAt).length : 0
@@ -96,6 +97,7 @@ export default function App() {
   else if (page === 'files') body = <FilesPage />
   else if (page === 'sales') body = <SalesPage />
   else if (page === 'overview' && staff) body = <OverviewPage />
+  else if (page === 'finance' && user.role === 'admin') body = <FinancePage />
   else if (page === 'workflows' && user.role === 'admin') body = <WorkflowsPage />
   else if (page === 'team' && user.role === 'admin') body = <TeamPage />
   else if (page === 'notifications') body = <NotificationsPage />

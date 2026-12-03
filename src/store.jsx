@@ -138,7 +138,7 @@ export function monthSummary(db, client, mk) {
 
 /* ---------------- Contexto (Firebase) ---------------- */
 const Ctx = createContext(null)
-export const COLLECTIONS = ['clients', 'projects', 'tasks', 'deliverables', 'reports', 'files', 'comments', 'notifications', 'news', 'users', 'workflows']
+export const COLLECTIONS = ['clients', 'projects', 'tasks', 'deliverables', 'reports', 'files', 'comments', 'notifications', 'news', 'users', 'workflows', 'billing', 'charges']
 export const OWNERS = ['leonellallanapersonal@gmail.com']
 const empty = () => Object.fromEntries(COLLECTIONS.map((k) => [k, []]))
 const clean = (o) => JSON.parse(JSON.stringify(o)) // quita undefined (Firestore no los acepta)
@@ -199,7 +199,8 @@ export function StoreProvider({ children }) {
     const C = (k) => collection(fs, k)
     let unsubs
     if (staff) {
-      unsubs = COLLECTIONS.filter((k) => k !== 'notifications').map((k) => sub(k, C(k)))
+      const adminOnly = ['billing', 'charges']
+      unsubs = COLLECTIONS.filter((k) => k !== 'notifications' && (profile.role === 'admin' || !adminOnly.includes(k))).map((k) => sub(k, C(k)))
       unsubs.push(sub('notifications', query(C('notifications'), where('userId', '==', profile.id))))
     } else {
       unsubs = [
@@ -398,6 +399,45 @@ function buildActions(mutate, getUser, getDb) {
         db.notifications = db.notifications.filter((n) => !gone.includes(n.userId))
         db.clients = db.clients.filter((c) => c.id !== id)
       })
+    },
+    /* Finanzas (solo administradores) */
+    setBilling(clientId, b) {
+      mutate((db) => {
+        const cur = db.billing.find((x) => x.id === clientId)
+        if (cur) Object.assign(cur, b)
+        else db.billing.push({ ...b, id: clientId, clientId, since: monthKey() })
+      })
+    },
+    /* Crea el cobro del mes de cada abono activo, si todavía no existe. */
+    ensureCharges(month) {
+      const db0 = getDb()
+      const missing = db0.billing.filter((b) => Number(b.amount) > 0 && (b.since || '0000') <= month &&
+        db0.clients.some((c) => c.id === b.clientId && c.status === 'activo') &&
+        !db0.charges.some((ch) => ch.clientId === b.clientId && ch.month === month && ch.type === 'abono'))
+      if (!missing.length) return
+      mutate((db) => {
+        for (const b of missing) {
+          const [y, m] = month.split('-').map(Number)
+          const last = new Date(y, m, 0).getDate()
+          const due = `${month}-${String(Math.min(Number(b.dueDay) || 10, last)).padStart(2, '0')}`
+          db.charges.push({ id: uid(), clientId: b.clientId, month, type: 'abono', concept: `${b.concept || 'Abono mensual'} · ${monthLabel(month)}`, amount: Number(b.amount), due, payments: [], createdAt: now() })
+        }
+      })
+    },
+    saveCharge(ch) {
+      let id = ch.id
+      mutate((db) => {
+        if (ch.id) Object.assign(db.charges.find((x) => x.id === ch.id), ch)
+        else { id = uid(); db.charges.push({ type: 'extra', payments: [], ...ch, id, createdAt: now() }) }
+      })
+      return id
+    },
+    deleteCharge(id) { mutate((db) => { db.charges = db.charges.filter((c) => c.id !== id) }) },
+    addPayment(chargeId, pay) {
+      mutate((db) => { const c = db.charges.find((x) => x.id === chargeId); c.payments = [...(c.payments || []), { id: uid(), ...pay, by: me(), at: now() }] })
+    },
+    deletePayment(chargeId, payId) {
+      mutate((db) => { const c = db.charges.find((x) => x.id === chargeId); c.payments = (c.payments || []).filter((p) => p.id !== payId) })
     },
     /* Flujos de trabajo (plantillas de bloques de tareas encadenados) */
     saveWorkflow(w) {
