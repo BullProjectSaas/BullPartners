@@ -3,6 +3,7 @@ import { useStore, sheetApi, fmtMoney, getIntegration, adminApi } from '../store
 import { computeSummary } from '../salesMath.js'
 import { Empty, go } from '../ui.jsx'
 import ProgressView from './Progress.jsx'
+import { useRefreshAdsStatus } from '../adsStatus.jsx'
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const RANGES = [['yesterday', 'Ayer'], ['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['month', 'Este mes']]
@@ -91,6 +92,7 @@ export default function OverviewPage() {
 
 function MetricsOverview() {
   const { view } = useStore()
+  useRefreshAdsStatus(view.clients)
   const [rk, setRk] = useState('7')
   const [data, setData] = useState({})
   const order = (c) => (data[c.id]?.none ? -1 : data[c.id]?.sum?.total?.spend || 0)
@@ -148,12 +150,12 @@ function MetricsOverview() {
                   <tr key={c.id} onClick={() => go(`#/sales?client=${c.id}`)}>
                     <td><div className="cli"><span className="logo-c xs2">{c.name[0]}</span><b>{c.name}</b></div></td>
                     <td className="l">
-                      {d.none ? <span className="pill off">Sin conectar</span>
+                      {d.none ? <span className="pill blue"><i />Pre-lanzamiento</span>
                         : !camps ? <span className="muted sm">…</span>
                           : camps.unknown ? <span className="muted sm">—</span>
-                          : warn ? <span className="pill warn"><i />{camps.active} activa{camps.active > 1 ? 's' : ''} · sin leads</span>
-                            : camps.active ? <span className="pill on"><i />{camps.active} activa{camps.active > 1 ? 's' : ''}</span>
-                              : <span className="pill off"><i />Pausadas</span>}
+                          : warn ? <span className="pill warn"><i />Circulando · sin leads</span>
+                            : camps.active ? <span className="pill on" title={`${camps.active} campaña(s) activa(s)`}><i />Anuncios circulando</span>
+                              : (camps.total ? <span className="pill warn"><i />Campaña pausada</span> : <span className="pill blue"><i />Pre-lanzamiento</span>)}
                     </td>
                     {d.error ? <td colSpan="9" className="neg sm">{d.error}</td>
                       : !t ? <td colSpan="9" className="muted sm">{d.none ? 'Conectá su planilla en Editar cliente' : 'Cargando…'}</td>

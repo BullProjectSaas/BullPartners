@@ -130,6 +130,7 @@ export default function TasksPage({ clientId, embedded }) {
   const [month, setMonth] = useState('all')
   const [creating, setCreating] = useState(false)
   const [drag, setDrag] = useState(null)
+  const [showDone, setShowDone] = useState(false)
   const setM = (m) => { setMode(m); localStorage.setItem('mf:taskmode', m) }
 
   let tasks = view.tasks
@@ -158,7 +159,18 @@ export default function TasksPage({ clientId, embedded }) {
         {embedded && <button className="btn primary sm" onClick={() => setCreating(true)}>+ Tarea</button>}
       </div>
 
-      {mode === 'list' ? (
+      {mode === 'list' && who === 'me' && !clientId ? (
+        <div className="stack">
+          {view.clients.map((c) => ({ c, g: tasks.filter((t) => t.clientId === c.id && (showDone || t.status !== 'completada')) })).filter((x) => x.g.length).map(({ c, g }) => (
+            <div key={c.id} className="card flush">
+              <div className="group-h" style={{ cursor: 'pointer' }} onClick={() => go(`#/clients/${c.id}`)}><b>{c.name}</b><span className="muted sm">{g.length} tarea{g.length > 1 ? 's' : ''}</span></div>
+              {g.map((t) => <TaskRow key={t.id} t={t} showClient={false} />)}
+            </div>
+          ))}
+          {!tasks.some((t) => showDone || t.status !== 'completada') && <div className="card"><Empty title="No tenés tareas pendientes 🎉" /></div>}
+          <label className="muted sm row gap-s"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Mostrar completadas</label>
+        </div>
+      ) : mode === 'list' ? (
         <div className="card flush">
           {TASK_STATUS.map((s) => {
             const g = tasks.filter((t) => t.status === s.id)

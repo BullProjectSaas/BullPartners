@@ -401,6 +401,9 @@ function buildActions(mutate, getUser, getDb) {
         db.clients = db.clients.filter((c) => c.id !== id)
       })
     },
+    setAdsStatus(clientId, adsStatus, adsCampaigns) {
+      mutate((db) => { const c = db.clients.find((x) => x.id === clientId); if (c) Object.assign(c, { adsStatus, adsCampaigns, adsStatusAt: now() }) })
+    },
     /* Finanzas (solo administradores) */
     setBilling(clientId, b) {
       mutate((db) => {

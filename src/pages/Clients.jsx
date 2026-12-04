@@ -3,6 +3,7 @@ import { useStore, sendReset, getIntegration, adminApi, getPendingSecret, savePe
 import { Modal, Field, Card, Progress, Badge, Empty, Avatar, Tabs, Stat, UserSelect, go, fmtDate, fmtDateTime } from '../ui.jsx'
 import TasksPage, { TaskRow } from './Tasks.jsx'
 import { ClientFlows, WorkflowPicker } from './Workflows.jsx'
+import { AdsBadge, useRefreshAdsStatus } from '../adsStatus.jsx'
 import ApprovalsPage, { DelivCard } from './Deliverables.jsx'
 import ReportsPage from './Reports.jsx'
 import FilesPage from './Files.jsx'
@@ -215,7 +216,7 @@ export function ClientDetail({ id }) {
     <div>
       <button className="link sm" onClick={() => go('#/clients')}>‹ Clientes</button>
       <div className="page-h">
-        <div className="row gap"><span className="logo-c">{client.name[0]}</span><div><h1>{client.name}</h1><p className="muted">{client.contact && <>{client.contact} · </>}<Badge color={PROJECT_STATUS[client.status]?.color || '#16A34A'}>{PROJECT_STATUS[client.status]?.label || 'Activo'}</Badge></p></div></div>
+        <div className="row gap"><span className="logo-c">{client.name[0]}</span><div><h1>{client.name}</h1><p className="muted">{client.contact && <>{client.contact} · </>}<Badge color={PROJECT_STATUS[client.status]?.color || '#16A34A'}>{PROJECT_STATUS[client.status]?.label || 'Activo'}</Badge> {client.status !== 'finalizado' && <AdsBadge client={client} />}</p></div></div>
         {user.role === 'admin' && <div className="row gap-s wrap">
           {!client.salesUrl && <button className="btn ghost sm" onClick={() => setEditing(true)}>🔗 Conectar planilla de leads</button>}
           <button className="btn" onClick={() => setEditing(true)}>Editar cliente</button>
@@ -239,6 +240,7 @@ export function ClientDetail({ id }) {
 
 export default function ClientsPage() {
   const { view, user } = useStore()
+  useRefreshAdsStatus(view.clients)
   const [creating, setCreating] = useState(false)
   return (
     <div>
@@ -254,6 +256,7 @@ export default function ClientsPage() {
             <button key={c.id} className="ccard" onClick={() => go(`#/clients/${c.id}`)}>
               <div className="row gap"><span className="logo-c">{c.name[0]}</span><div className="grow"><b>{c.name}</b><small className="muted">{c.contact}</small></div>
                 {c.status !== 'activo' && <Badge color="#D97706">{PROJECT_STATUS[c.status]?.label}</Badge>}</div>
+              {c.status === 'activo' && <div><AdsBadge client={c} /></div>}
               <div className="row between sm"><span className="muted">{monthLabel(monthKey())}</span><span>{s.approved} aprobado{s.approved === 1 ? '' : 's'} de {s.total} anuncio{s.total === 1 ? '' : 's'}</span></div>
               <div className="row gap-s wrap">
                 {pending > 0 && <Badge color="#D97706">{pending} esperando aprobación</Badge>}
