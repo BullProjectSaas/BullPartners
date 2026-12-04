@@ -357,6 +357,7 @@ function buildActions(mutate, getUser, getDb) {
   }
   const activate = (db, t) => {
     t.locked = false
+    t.activatedAt = now()
     if (t.dueDays != null && !isNaN(t.dueDays)) {
       const d = new Date(); d.setDate(d.getDate() + Number(t.dueDays))
       t.due = d.toISOString().slice(0, 10); t.month = monthKey(d)

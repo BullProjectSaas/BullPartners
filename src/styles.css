@@ -441,3 +441,11 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .link.neg { color: #DC2626; }
 @media (max-width: 900px) { .kpis.fin { grid-template-columns: 1fr 1fr; } .fin-grid { grid-template-columns: 1fr; } }
 .fin-note { max-width: 320px; white-space: normal !important; font-size: 12.5px; }
+
+/* Avance de tareas */
+.pg-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.pg-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; box-shadow: var(--shadow); }
+.pg-card:hover { border-color: var(--line-strong); }
+.wf-num.sm { width: 20px; height: 20px; font-size: 11px; }
+.pill.blue { color: #2563EB; background: #2563EB14; border-color: #2563EB33; }
+.done-col { background: #16A34A0D; }

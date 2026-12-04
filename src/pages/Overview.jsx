@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useStore, sheetApi, fmtMoney, getIntegration, adminApi } from '../store.jsx'
 import { computeSummary } from '../salesMath.js'
 import { Empty, go } from '../ui.jsx'
+import ProgressView from './Progress.jsx'
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const RANGES = [['yesterday', 'Ayer'], ['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['month', 'Este mes']]
@@ -75,6 +76,20 @@ function Trend({ days }) {
 }
 
 export default function OverviewPage() {
+  const [view, setView] = useState(() => { try { return localStorage.getItem('mf:ovtab') || 'metrics' } catch { return 'metrics' } })
+  const pick = (v) => { setView(v); try { localStorage.setItem('mf:ovtab', v) } catch { /* noop */ } }
+  return (
+    <div>
+      <div className="page-h">
+        <div><h1>Panorama de clientes</h1><p className="muted">{view === 'metrics' ? 'Todas las cuentas de un vistazo. Tocá un cliente para ver su detalle.' : 'En qué bloque de su flujo está cada cliente.'}</p></div>
+      </div>
+      <div className="tabs mb"><button className={view === 'metrics' ? 'on' : ''} onClick={() => pick('metrics')}>📈 Métricas</button><button className={view === 'progress' ? 'on' : ''} onClick={() => pick('progress')}>🧩 Avance de tareas</button></div>
+      {view === 'metrics' ? <MetricsOverview /> : <ProgressView />}
+    </div>
+  )
+}
+
+function MetricsOverview() {
   const { view } = useStore()
   const [rk, setRk] = useState('7')
   const [data, setData] = useState({})
@@ -105,8 +120,7 @@ export default function OverviewPage() {
 
   return (
     <div>
-      <div className="page-h">
-        <div><h1>Panorama de clientes</h1><p className="muted">Todas las cuentas de un vistazo. Tocá un cliente para ver su detalle.</p></div>
+      <div className="row mb" style={{ justifyContent: 'flex-end' }}>
         <div className="seg">{RANGES.map(([k, l]) => <button key={k} className={rk === k ? 'on' : ''} onClick={() => setRk(k)}>{l}</button>)}</div>
       </div>
 
