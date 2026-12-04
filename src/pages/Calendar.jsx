@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useStore, TASK_STATUS } from '../store.jsx'
 import { go, today } from '../ui.jsx'
 
-export default function CalendarPage() {
+export default function CalendarPage({ embedded }) {
   const { view, user } = useStore()
   const [cur, setCur] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [sel, setSel] = useState(today())
@@ -28,7 +28,7 @@ export default function CalendarPage() {
 
   return (
     <div>
-      <div className="page-h"><div><h1>Calendario</h1><p className="muted">Vencimientos, entregas y fechas importantes.</p></div>
+      <div className="page-h">{embedded ? <span /> : <div><h1>Calendario</h1><p className="muted">Vencimientos, entregas y fechas importantes.</p></div>}
         <div className="row gap-s">
           <button className="btn ghost" onClick={() => setCur(new Date(y, m - 1, 1))}>‹</button>
           <b className="cal-title">{cur.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}</b>

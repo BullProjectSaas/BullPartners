@@ -27,7 +27,7 @@ function doGet(e) {
       if (!esAdmin) return mfOut_({ error: 'Clave de administrador incorrecta.' })
       if (p.action === 'test') return mfOut_(mfProbarToken_())
       if (p.action === 'accounts') return mfOut_(mfCuentas_())
-      if (p.action === 'register') return mfOut_(mfRegistrar_(p))
+      if (p.action === 'register') return mfOut_(mfConLock_(function () { return mfRegistrar_(p) }))
       if (p.action === 'config') return mfOut_({ config: mfConfigPublica_(mfConfig_(p.client)) })
       return mfOut_({ error: 'Acción desconocida' })
     }
@@ -38,16 +38,16 @@ function doGet(e) {
     MF.CAPI_TOKEN = cfg.capiToken || ''; MF.AD_ACCOUNT_ID = cfg.adAccountId || ''; MF.CURRENCY = cfg.currency || 'ARS'
     if (p.action === 'ping') return mfOut_({ ok: true, sheet: mfHoja_().getName() })
     if (p.action === 'find') return mfOut_(mfBuscar_(p.ref))
-    if (p.action === 'sell') return mfOut_(mfVender_(p.ref, p.amount))
-    if (p.action === 'unsell') return mfOut_(mfDeshacer_(p.ref))
+    if (p.action === 'sell') return mfOut_(mfConLock_(function () { return mfVender_(p.ref, p.amount) }))
+    if (p.action === 'unsell') return mfOut_(mfConLock_(function () { return mfDeshacer_(p.ref) }))
     if (p.action === 'summary') return mfOut_(mfResumen_(mfRango_(p)))
     // Puente: datos crudos; los cálculos los hace la app (así el script casi no cambia).
     if (p.action === 'rows') return mfOut_(mfFilas_(mfRango_(p)))
     // Lectura general de Meta (solo GET y solo dentro de la cuenta publicitaria de este cliente).
     if (p.action === 'meta') return mfOut_(mfMeta_(p.path))
     if (p.action === 'spend') { var rg = mfRango_(p); var sp = mfInversion_(rg.since, rg.until); return mfOut_({ hasSpend: !!sp.rows, rows: sp.rows || [], daily: sp.daily || [], error: sp.error || null }) }
-    if (p.action === 'capi') return mfOut_(mfReenviar_(p.ref))
-    if (p.action === 'qualify') return mfOut_(mfCalificar_(p.ref, p.label, p.undo === '1'))
+    if (p.action === 'capi') return mfOut_(mfConLock_(function () { return mfReenviar_(p.ref) }))
+    if (p.action === 'qualify') return mfOut_(mfConLock_(function () { return mfCalificar_(p.ref, p.label, p.undo === '1') }))
     return mfOut_({ error: 'Acción desconocida' })
   } catch (err) {
     return mfOut_({ error: String(err && err.message || err) })
@@ -94,10 +94,48 @@ function mfRegistrar_(p) {
 
 /* ---------- Meta Ads (token del portafolio) ---------- */
 function mfAdsGet_(path) {
-  var resp = UrlFetchApp.fetch('https://graph.facebook.com/v21.0/' + path + (path.indexOf('?') < 0 ? '?' : '&') + 'access_token=' + encodeURIComponent(String(MF_SETTINGS.ADS_TOKEN).trim()), { muteHttpExceptions: true })
-  var body = JSON.parse(resp.getContentText())
-  if (body.error) throw new Error('Meta: ' + (body.error.error_user_msg || body.error.message))
-  return body
+  return mfGraph_('https://graph.facebook.com/v21.0/' + path + (path.indexOf('?') < 0 ? '?' : '&') + 'access_token=' + encodeURIComponent(String(MF_SETTINGS.ADS_TOKEN).trim()))
+}
+/* Pedido a Meta con reintentos ante límites de uso o fallas momentáneas. */
+function mfGraph_(url) {
+  var ultimo = ''
+  for (var i = 0; i < 3; i++) {
+    if (i) Utilities.sleep(1500 * i)
+    var resp
+    try { resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true }) } catch (err) { ultimo = 'No se pudo conectar con Meta.'; continue }
+    var body
+    try { body = JSON.parse(resp.getContentText()) } catch (x) { ultimo = 'Meta respondió algo inesperado (HTTP ' + resp.getResponseCode() + ').'; continue }
+    if (!body.error) return body
+    var code = body.error.code
+    ultimo = 'Meta: ' + (body.error.error_user_msg || body.error.message) + ' (código ' + code + ')'
+    if (code === 190) throw new Error('Meta: el token venció o fue revocado. Generá uno nuevo y pegalo en el script (ADS_TOKEN).')
+    if ([1, 2, 4, 17, 32, 341, 613, 80000, 80003, 80004].indexOf(code) < 0 && !body.error.is_transient) break
+  }
+  throw new Error(ultimo)
+}
+/* Escrituras de a una por vez (dos ventas al mismo tiempo no se pisan). */
+function mfConLock_(fn) {
+  var lock = LockService.getScriptLock()
+  if (!lock.tryLock(25000)) return { error: 'La planilla está ocupada con otro pedido. Probá de nuevo en unos segundos.' }
+  try { return fn() } finally { lock.releaseLock() }
+}
+/* Caché que soporta respuestas grandes (la de Google corta en 100 KB por clave). */
+function mfCacheGet_(key) {
+  var c = CacheService.getScriptCache(), n = c.get(key + ':n')
+  if (!n) return null
+  var keys = []; for (var i = 0; i < +n; i++) keys.push(key + ':' + i)
+  var parts = c.getAll(keys), s = ''
+  for (var j = 0; j < keys.length; j++) { if (parts[keys[j]] == null) return null; s += parts[keys[j]] }
+  try { return JSON.parse(s) } catch (x) { return null }
+}
+function mfCachePut_(key, obj, secs) {
+  try {
+    var s = JSON.stringify(obj), size = 90000, map = {}, n = Math.ceil(s.length / size)
+    if (n > 50) return
+    for (var i = 0; i < n; i++) map[key + ':' + i] = s.substr(i * size, size)
+    map[key + ':n'] = String(n)
+    CacheService.getScriptCache().putAll(map, secs)
+  } catch (x) {}
 }
 function mfProbarToken_() {
   if (!/^EAA/.test(String(MF_SETTINGS.ADS_TOKEN).trim())) return { error: 'Falta pegar el token de Meta (ADS_TOKEN) en el script.' }
@@ -194,9 +232,7 @@ function mfBuscar_(ref) {
 }
 
 function mfVender_(ref, amount) {
-  var lock = LockService.getScriptLock()
-  lock.waitLock(20000)
-  try {
+  {
     var t = mfLeer_()
     var r = mfFila_(t, ref)
     if (r < 0) return { error: 'No encontré ese código en la planilla.' }
@@ -217,8 +253,6 @@ function mfVender_(ref, amount) {
     var meta = yaVendido ? { skipped: true } : mfPurchase_(t, t.values[r], lead)
     if (!yaVendido) mfEstadoMeta_(t, r, meta)
     return { lead: lead, meta: meta }
-  } finally {
-    lock.releaseLock()
   }
 }
 
@@ -350,12 +384,12 @@ function mfMeta_(path) {
   if (!/^\d+$/.test(acc)) return { error: 'Este cliente no tiene cuenta publicitaria.' }
   path = String(path || '').replace(/^\/+/, '')
   if (path.indexOf('act_' + acc) !== 0 || /access_token/i.test(path)) return { error: 'Consulta no permitida.' }
-  var cache = CacheService.getScriptCache(), key = 'MF_META_' + Utilities.base64Encode(path).slice(0, 200)
-  var hit = cache.get(key)
-  if (hit) return JSON.parse(hit)
+  var key = 'MF_META_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, path))
+  var hit = mfCacheGet_(key)
+  if (hit) return hit
   try {
     var out = mfAdsGet_(path)
-    try { cache.put(key, JSON.stringify(out), 300) } catch (x) {}
+    mfCachePut_(key, out, 300)
     return out
   } catch (err) { return { error: String(err && err.message || err) } }
 }
@@ -378,16 +412,14 @@ function mfFilas_(rango) {
 function mfInversion_(since, until) {
   if (!/^\d+$/.test(String(MF.AD_ACCOUNT_ID).trim()) || !/^EAA/.test(String(MF.ADS_TOKEN).trim())) return {}
   var cacheKey = 'MF_SPEND3_' + MF.AD_ACCOUNT_ID + '_' + since + '_' + until
-  var cache = CacheService.getScriptCache()
-  var hit = cache.get(cacheKey)
-  if (hit) return JSON.parse(hit)
+  var hit = mfCacheGet_(cacheKey)
+  if (hit) return hit
   var base = 'https://graph.facebook.com/v21.0/act_' + String(MF.AD_ACCOUNT_ID).trim() + '/insights?limit=500&time_range=' +
     encodeURIComponent(JSON.stringify({ since: since, until: until })) + '&access_token=' + encodeURIComponent(String(MF.ADS_TOKEN).trim())
   var traer = function (url) {
     var rows = []
     while (url) {
-      var body = JSON.parse(UrlFetchApp.fetch(url, { muteHttpExceptions: true }).getContentText())
-      if (body.error) throw new Error('Meta Ads: ' + (body.error.error_user_msg || body.error.message))
+      var body = mfGraph_(url)
       rows = rows.concat(body.data || [])
       url = body.paging && body.paging.next
     }
@@ -402,7 +434,7 @@ function mfInversion_(since, until) {
   } catch (err) {
     return { error: String(err && err.message || err) }
   }
-  try { cache.put(cacheKey, JSON.stringify(out), 1800) } catch (x) {}
+  mfCachePut_(cacheKey, out, 1800)
   return out
 }
 

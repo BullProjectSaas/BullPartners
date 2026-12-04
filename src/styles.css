@@ -449,3 +449,11 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .wf-num.sm { width: 20px; height: 20px; font-size: 11px; }
 .pill.blue { color: #2563EB; background: #2563EB14; border-color: #2563EB33; }
 .done-col { background: #16A34A0D; }
+
+/* Menú simplificado */
+.nav-svg { display: block; margin: 0 auto; opacity: .8; }
+.side nav a.on .nav-svg { opacity: 1; }
+.side-search { width: 100%; margin: 0 0 6px; padding: 6px 10px; font-size: 13px; border-radius: 7px; }
+.ads-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin: 0 5px; }
+.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.side-settings { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }

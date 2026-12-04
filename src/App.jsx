@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, Component } from 'react'
 import { useStore, sendReset } from './store.jsx'
 import { useRoute, go, Avatar, ThemeToggle } from './ui.jsx'
-import { AdminHome, ClientHome, NotificationsPage } from './pages/Home.jsx'
+import { ClientHome, NotificationsPage } from './pages/Home.jsx'
 import ClientsPage, { ClientDetail } from './pages/Clients.jsx'
 import TasksPage, { TaskModal } from './pages/Tasks.jsx'
 import ApprovalsPage, { DeliverableModal } from './pages/Deliverables.jsx'
@@ -51,11 +51,39 @@ function Login() {
   )
 }
 
-const STAFF_NAV = [
-  ['', '🏠', 'Inicio'], ['clients', '👥', 'Clientes'], ['tasks', '✓', 'Tareas'], ['approvals', '🖼', 'Aprobaciones'], ['overview', '📈', 'Panorama'], ['finance', '💵', 'Finanzas'],
-  ['calendar', '📅', 'Calendario'], ['reports', '📊', 'Reportes'], ['files', '📁', 'Archivos'], ['workflows', '🧩', 'Flujos'], ['team', '⚙︎', 'Equipo'],
-]
-const CLIENT_NAV = [['', '🏠', 'Inicio'], ['sales', '💰', 'Ventas'], ['approvals', '✅', 'Aprobar'], ['reports', '📊', 'Reportes'], ['files', '📁', 'Archivos'], ['calendar', '📅', 'Calendario']]
+/* Íconos de línea simples (heredan el color del texto). */
+const P = {
+  home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z', users: 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8',
+  check: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9', image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+  money: 'M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9v.01M18 15v.01', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2', file: 'M4 4h6l2 2h8v13H4z', cal: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', sales: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+}
+const Icon = ({ n }) => <svg className="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={P[n]} /></svg>
+const STAFF_NAV = [['', 'home', 'Inicio'], ['clients', 'users', 'Clientes'], ['tasks', 'check', 'Tareas'], ['approvals', 'image', 'Aprobaciones'], ['finance', 'money', 'Finanzas']]
+const CLIENT_NAV = [['', 'home', 'Inicio'], ['sales', 'sales', 'Ventas'], ['approvals', 'check', 'Aprobar'], ['reports', 'chart', 'Reportes'], ['files', 'file', 'Archivos'], ['calendar', 'cal', 'Calendario']]
+const ADS_DOT = { running: '#16A34A', paused: '#D97706', prelaunch: '#2563EB' }
+
+/* Si una pantalla falla, solo esa muestra el error; el resto de la app sigue andando. */
+class PageBoundary extends Component {
+  state = { err: null }
+  static getDerivedStateFromError(err) { return { err } }
+  componentDidCatch(err) { console.error(err) }
+  render() {
+    if (!this.state.err) return this.props.children
+    return <div className="card"><h3>Esta pantalla tuvo un problema</h3><p className="muted sm">{String(this.state.err.message || this.state.err)}</p><div className="row gap-s mt-s"><button className="btn" onClick={() => this.setState({ err: null })}>Reintentar</button><button className="btn ghost" onClick={() => location.reload()}>Recargar la app</button></div></div>
+  }
+}
+
+function SettingsPage() {
+  const [tab, setTab] = useState(() => { try { return localStorage.getItem('mf:settab') || 'team' } catch { return 'team' } })
+  const pick = (t) => { setTab(t); try { localStorage.setItem('mf:settab', t) } catch { /* noop */ } }
+  return (
+    <div>
+      <div className="row mb" style={{ justifyContent: 'flex-end' }}><div className="seg"><button className={tab === 'team' ? 'on' : ''} onClick={() => pick('team')}>Equipo y conexiones</button><button className={tab === 'flows' ? 'on' : ''} onClick={() => pick('flows')}>Flujos</button></div></div>
+      {tab === 'team' ? <TeamPage /> : <WorkflowsPage />}
+    </div>
+  )
+}
 const MODAL_BG = { task: 'tasks', deliverable: 'approvals', report: 'reports' }
 let lastBg = null // última página (no modal) visitada
 
@@ -63,6 +91,7 @@ export default function App() {
   const { user, view, logout, loading, noProfile, authUser, profileError } = useStore()
   const { parts } = useRoute()
   const [menu, setMenu] = useState(false)
+  const [q, setQ] = useState('')
   if (loading) return <div className="login"><p className="muted">Cargando…</p></div>
   if (noProfile) return <div className="login"><div className="login-card"><h2>Tu cuenta no tiene acceso</h2><p className="muted">Pedile a Bull Partners que te habilite.</p><p className="muted sm mt-s">Cuenta: {authUser?.email}<br />ID: {authUser?.uid}{profileError && <><br />Error: {profileError}</>}</p><button className="btn mt" onClick={logout}>Salir</button></div></div>
   if (!user) return <Login />
@@ -82,26 +111,25 @@ export default function App() {
     lastBg = parts.join('/')
   }
   page = page || ''
-  const nav = staff ? STAFF_NAV.filter(([k]) => (k !== 'team' && k !== 'workflows' && k !== 'finance') || user.role === 'admin') : CLIENT_NAV
+  const nav = staff ? STAFF_NAV.filter(([k]) => k !== 'finance' || user.role === 'admin') : CLIENT_NAV
   const unread = view.notifications.filter((n) => !n.read).length
   const pendingApprovals = view.deliverables.filter((d) => d.status === (staff ? 'cambios' : 'aprobacion')).length
   const unreadReports = !staff ? view.reports.filter((r) => !r.readAt).length : 0
 
   let body
-  if (page === '') body = staff ? <AdminHome /> : <ClientHome />
+  if (page === '' || (page === 'overview' && staff)) body = staff ? <OverviewPage /> : <ClientHome />
   else if (page === 'clients' && staff) body = id ? <ClientDetail key={id} id={id} /> : <ClientsPage />
   else if (page === 'tasks' && staff) body = <TasksPage />
+  else if (page === 'calendar' && staff) body = <TasksPage key="cal" />
   else if (page === 'approvals') body = <ApprovalsPage />
   else if (page === 'calendar') body = <CalendarPage />
   else if (page === 'reports') body = <ReportsPage />
   else if (page === 'files') body = <FilesPage />
   else if (page === 'sales') body = <SalesPage />
-  else if (page === 'overview' && staff) body = <OverviewPage />
   else if (page === 'finance' && user.role === 'admin') body = <FinancePage />
-  else if (page === 'workflows' && user.role === 'admin') body = <WorkflowsPage />
-  else if (page === 'team' && user.role === 'admin') body = <TeamPage />
+  else if ((page === 'settings' || page === 'workflows' || page === 'team') && user.role === 'admin') body = <SettingsPage />
   else if (page === 'notifications') body = <NotificationsPage />
-  else body = staff ? <AdminHome /> : <ClientHome />
+  else body = staff ? <OverviewPage /> : <ClientHome />
 
   const badge = (k) => (k === 'approvals' ? pendingApprovals : k === 'reports' ? unreadReports : 0)
 
@@ -111,13 +139,18 @@ export default function App() {
         <div className="brand"><span className="brand-mark">⚡</span><div><b>MetaFlash</b><small>{staff ? 'Bull Partners' : view.clients[0]?.name}</small></div></div>
         <nav>
           {nav.map(([k, icon, label]) => (
-            <a key={k} href={`#/${k}`} className={page === k ? 'on' : ''}><span className="nav-i">{icon}</span>{label}{badge(k) > 0 && <span className="count">{badge(k)}</span>}</a>
+            <a key={k} href={`#/${k}`} className={page === k ? 'on' : ''}><span className="nav-i"><Icon n={icon} /></span>{label}{badge(k) > 0 && <span className="count">{badge(k)}</span>}</a>
           ))}
         </nav>
         {staff && view.clients.length > 0 && <div className="side-clients">
           <small>Clientes</small>
-          {view.clients.map((c) => <a key={c.id} href={`#/clients/${c.id}`} className={page === 'clients' && parts[1] === c.id ? 'on' : ''}><span className="logo-c xs">{c.name[0]}</span>{c.name}</a>)}
+          {view.clients.length > 6 && <input className="side-search" placeholder="Buscar cliente…" value={q} onClick={(e) => e.stopPropagation()} onChange={(e) => setQ(e.target.value)} />}
+          {view.clients.filter((c) => c.status !== 'finalizado' && (!q || (c.name || '').toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map((c) => (
+            <a key={c.id} href={`#/clients/${c.id}`} className={page === 'clients' && parts[1] === c.id ? 'on' : ''} title={c.name}>
+              <span className="ads-dot" style={{ background: ADS_DOT[c.adsStatus || 'prelaunch'] }} /><span className="ellip">{c.name}</span>
+            </a>))}
         </div>}
+        {user.role === 'admin' && <nav className="side-settings"><a href="#/settings" className={page === 'settings' ? 'on' : ''}><span className="nav-i"><Icon n="gear" /></span>Ajustes</a></nav>}
         <div className="side-foot">
           <div className="row gap-s"><Avatar user={user} size={30} /><div className="grow"><b className="sm">{user.name}</b><small className="muted">{user.role === 'admin' ? 'Administrador' : user.role === 'team' ? 'Equipo' : 'Cliente'}</small></div></div>
           <div className="row gap-s mt-s">
@@ -134,11 +167,11 @@ export default function App() {
           <span className="grow" />
           <a href="#/notifications" className="bell" aria-label="Notificaciones">🔔{unread > 0 && <span className="count">{unread}</span>}</a>
         </header>
-        <main className="content">{body}</main>
+        <main className="content"><PageBoundary key={page + '/' + (id || '')}>{body}</PageBoundary></main>
       </div>
       {!staff && (
         <nav className="bottom-nav">
-          {CLIENT_NAV.slice(0, 4).map(([k, icon, label]) => <a key={k} href={`#/${k}`} className={page === k ? 'on' : ''}><span>{icon}</span>{label}{badge(k) > 0 && <i className="count">{badge(k)}</i>}</a>)}
+          {CLIENT_NAV.slice(0, 4).map(([k, icon, label]) => <a key={k} href={`#/${k}`} className={page === k ? 'on' : ''}><span><Icon n={icon} /></span>{label}{badge(k) > 0 && <i className="count">{badge(k)}</i>}</a>)}
         </nav>
       )}
       {modal}

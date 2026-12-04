@@ -4,7 +4,7 @@ import { TaskRow } from './Tasks.jsx'
 import { DelivCard } from './Deliverables.jsx'
 import { ReportRow } from './Reports.jsx'
 
-export function AdminHome() {
+export function AdminHome({ embedded }) {
   const { view, user } = useStore()
   const mine = view.tasks.filter((t) => t.assigneeId === user.id && t.status !== 'completada').sort((a, b) => (a.due || '9').localeCompare(b.due || '9'))
   const overdue = view.tasks.filter(isOverdue)
@@ -15,7 +15,7 @@ export function AdminHome() {
   const h = new Date().getHours()
   return (
     <div>
-      <div className="page-h"><div><h1>{h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches'}, {user.name.split(' ')[0]}</h1><p className="muted">Esto es lo que pasa hoy en MetaFlash.</p></div></div>
+      {!embedded && <div className="page-h"><div><h1>{h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches'}, {user.name.split(' ')[0]}</h1><p className="muted">Esto es lo que pasa hoy en MetaFlash.</p></div></div>}
       <div className="stats4 card">
         <Stat label="Clientes activos" value={view.clients.filter((c) => c.status === 'activo').length} />
         <Stat label="Esperando aprobación" value={waiting.length} color="#D97706" />

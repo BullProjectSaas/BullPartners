@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth'
-import { collection, doc, onSnapshot, query, where, writeBatch, setDoc, getDoc, deleteDoc } from 'firebase/firestore'
+import { collection, doc, onSnapshot, query, where, writeBatch, setDoc, getDoc, deleteDoc, deleteField } from 'firebase/firestore'
 import { auth, auth2, fs } from './firebase.js'
 
 /* ============================================================
@@ -21,23 +21,87 @@ export const saveIntegration = (v) => setDoc(doc(fs, 'meta', 'integration'), v)
 export const getPendingSecret = async (key) => { const s = await getDoc(doc(fs, 'clientSecrets', key)); return s.exists() ? s.data() : null }
 export const savePendingSecret = (key, v) => setDoc(doc(fs, 'clientSecrets', key), v)
 export const deletePendingSecret = (key) => deleteDoc(doc(fs, 'clientSecrets', key))
+/* ---------- Llamadas al script central (blindadas) ----------
+   · Máximo 4 pedidos a la vez (Apps Script corta si hay demasiados simultáneos).
+   · Corte a los 60 s para que nada quede "cargando" para siempre.
+   · Las lecturas se reintentan solas ante fallas de red o del servidor, y pedidos idénticos se comparten.
+   · Las escrituras (vender, calificar…) nunca se reintentan solas: así no se duplican. */
+const READS = new Set(['ping', 'find', 'rows', 'spend', 'meta', 'summary', 'config', 'accounts', 'test'])
+const MAX_PAR = 4
+let running = 0
+const waiting = []
+const slot = () => (running < MAX_PAR ? (running++, Promise.resolve()) : new Promise((r) => waiting.push(r)))
+const release = () => { const n = waiting.shift(); if (n) n(); else running-- }
+const inflight = new Map()
+const recent = new Map() // caché corta de lecturas (60 s)
+const TRANSIENT = /Service invoked too many times|Servicio invocado demasiadas veces|Lock|timed out|tiempo|temporarily|temporalmente|rate|demasiadas|limit|Internal error|interno|\(código (4|17|32|613|80004)\b|try again|intent/i
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function callScript(base, params, msgs) {
+  const url = `${base}?${new URLSearchParams(params)}`
+  const read = READS.has(params.action)
+  if (read) {
+    const hit = recent.get(url)
+    if (hit && Date.now() - hit.at < 60000) return hit.data
+    if (inflight.has(url)) return inflight.get(url)
+  }
+  const run = (async () => {
+    let lastErr
+    for (let attempt = 0; attempt < (read ? 3 : 1); attempt++) {
+      if (attempt) await sleep(1500 * attempt + Math.random() * 800)
+      await slot()
+      const ctl = new AbortController()
+      const timer = setTimeout(() => ctl.abort(), 60000)
+      try {
+        let res
+        try { res = await fetch(url, { signal: ctl.signal, redirect: 'follow' }) } catch (e) {
+          lastErr = new Error(e.name === 'AbortError' ? 'La conexión tardó demasiado en responder. Probá de nuevo en un momento.' : msgs.network)
+          lastErr.transient = true
+          continue
+        }
+        const text = await res.text()
+        let data
+        try { data = JSON.parse(text) } catch {
+          lastErr = new Error(/<html|<!doctype/i.test(text) && /accounts\.google|signin|ServiceLogin/i.test(text) ? msgs.auth : msgs.weird)
+          lastErr.transient = res.status >= 500 || res.status === 429
+          if (lastErr.transient) continue
+          throw lastErr
+        }
+        if (data && data.error) {
+          lastErr = new Error(data.error)
+          if (read && TRANSIENT.test(data.error)) { lastErr.transient = true; continue }
+          throw lastErr
+        }
+        if (read) recent.set(url, { at: Date.now(), data })
+        return data
+      } finally { clearTimeout(timer); release() }
+    }
+    throw lastErr
+  })()
+  if (read) { inflight.set(url, run); run.finally(() => inflight.delete(url)) }
+  return run
+}
+/* Después de una escritura, las lecturas del mismo cliente se vuelven a pedir (datos frescos). */
+export const clearScriptCache = () => recent.clear()
+
 export async function adminApi(integ, params) {
-  if (!integ?.url || !integ?.adminKey) throw new Error('Primero configurá la conexión en Equipo → "Conexión con Meta y planillas".')
-  let res
-  try { res = await fetch(`${integ.url}?${new URLSearchParams({ ...params, admin: integ.adminKey })}`) } catch { throw new Error('No se pudo conectar con el script central. Revisá la URL.') }
-  const data = await res.json().catch(() => ({ error: 'El script respondió algo inesperado. ¿Está publicado para "Cualquier usuario"?' }))
-  if (data.error) throw new Error(data.error)
-  return data
+  if (!integ?.url || !integ?.adminKey) throw new Error('Primero configurá la conexión en Ajustes → Equipo → "Conexión con Meta y planillas".')
+  return callScript(integ.url.trim(), { ...params, admin: integ.adminKey }, {
+    network: 'No se pudo conectar con el script central. Revisá tu internet o la URL.',
+    auth: 'El script central pide iniciar sesión: publicalo con acceso "Cualquier usuario".',
+    weird: 'El script central respondió algo inesperado. ¿Está publicado para "Cualquier usuario"?',
+  })
 }
 
 /* Conexión con la planilla de leads del cliente (Apps Script publicado como aplicación web). */
 export async function sheetApi(client, params) {
   if (!client?.salesUrl) throw new Error('Este cliente todavía no tiene conectada su planilla de leads.')
-  const qs = new URLSearchParams({ ...params, key: client.salesKey || '' })
-  let res
-  try { res = await fetch(`${client.salesUrl}?${qs}`) } catch { throw new Error('No se pudo conectar con la planilla. Revisá la URL de la aplicación web.') }
-  const data = await res.json().catch(() => ({ error: 'La planilla respondió algo inesperado. ¿La aplicación web está publicada para "Cualquier usuario"?' }))
-  if (data.error) throw new Error(data.error)
+  const data = await callScript(client.salesUrl.trim(), { ...params, key: client.salesKey || '' }, {
+    network: 'No se pudo conectar con la planilla. Revisá tu internet y probá de nuevo.',
+    auth: 'La conexión pide iniciar sesión: el script tiene que estar publicado con acceso "Cualquier usuario".',
+    weird: 'La planilla respondió algo inesperado. Probá de nuevo en un momento.',
+  })
+  if (!READS.has(params.action)) clearScriptCache()
   return data
 }
 export const fmtMoney = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR')
@@ -236,17 +300,44 @@ export function StoreProvider({ children }) {
     const out = fn(next)
     dbRef.current = next
     setDb(next)
-    const batch = writeBatch(fs)
-    let n = 0
+    // Solo se escriben los campos que cambiaron: si dos personas editan cosas distintas
+    // del mismo cliente/tarea a la vez, no se pisan entre sí.
+    const ops = []
     for (const k of COLLECTIONS) {
       const before = new Map(prev[k].map((x) => [x.id, x]))
-      const after = new Map(next[k].map((x) => [x.id, x]))
-      for (const [id, x] of after) {
-        if (JSON.stringify(before.get(id)) !== JSON.stringify(x)) { batch.set(doc(fs, k, id), clean(x)); n++ }
+      for (const x of next[k]) {
+        const old = before.get(x.id)
+        if (old && JSON.stringify(old) === JSON.stringify(x)) continue
+        const a = clean(x)
+        if (!old) { ops.push((b) => b.set(doc(fs, k, x.id), a)); continue }
+        const o = clean(old)
+        const keys = [...new Set([...Object.keys(a), ...Object.keys(o)])].filter((f) => JSON.stringify(a[f]) !== JSON.stringify(o[f]))
+        if (!keys.length) continue
+        const data = {}
+        for (const f of keys) data[f] = f in a ? a[f] : deleteField()
+        ops.push((b) => b.set(doc(fs, k, x.id), data, { mergeFields: keys }))
       }
-      for (const id of before.keys()) if (!after.has(id)) { batch.delete(doc(fs, k, id)); n++ }
+      const ids = new Set(next[k].map((x) => x.id))
+      for (const id of before.keys()) if (!ids.has(id)) ops.push((b) => b.delete(doc(fs, k, id)))
     }
-    if (n) batch.commit().catch((e) => { console.error(e); alert('No se pudo guardar: ' + e.message) })
+    // Firestore acepta hasta 500 operaciones por lote: se parte en tandas.
+    const commitAll = async () => {
+      for (let i = 0; i < ops.length; i += 400) {
+        const chunk = ops.slice(i, i + 400)
+        for (let attempt = 0; ; attempt++) {
+          const b = writeBatch(fs)
+          chunk.forEach((op) => op(b))
+          try { await b.commit(); break } catch (e) {
+            if (attempt < 2 && ['unavailable', 'deadline-exceeded', 'resource-exhausted', 'aborted'].includes(e.code)) { await new Promise((r) => setTimeout(r, 1000 * (attempt + 1))); continue }
+            throw e
+          }
+        }
+      }
+    }
+    if (ops.length) commitAll().catch((e) => {
+      console.error(e)
+      alert(e.code === 'permission-denied' ? 'No tenés permiso para hacer ese cambio.' : 'No se pudo guardar el último cambio (' + (e.code || e.message) + '). Revisá tu internet y recargá la página antes de seguir.')
+    })
     return out
   }, [])
 

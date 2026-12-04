@@ -3,6 +3,8 @@ import { useStore, sheetApi, fmtMoney, getIntegration, adminApi } from '../store
 import { computeSummary } from '../salesMath.js'
 import { Empty, go } from '../ui.jsx'
 import ProgressView from './Progress.jsx'
+import { AdminHome } from './Home.jsx'
+const greet = () => { const h = new Date().getHours(); return h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches' }
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const RANGES = [['yesterday', 'Ayer'], ['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['month', 'Este mes']]
@@ -76,15 +78,16 @@ function Trend({ days }) {
 }
 
 export default function OverviewPage() {
-  const [view, setView] = useState(() => { try { return localStorage.getItem('mf:ovtab') || 'metrics' } catch { return 'metrics' } })
-  const pick = (v) => { setView(v); try { localStorage.setItem('mf:ovtab', v) } catch { /* noop */ } }
+  const { user } = useStore()
+  const [view, setView] = useState(() => { try { return localStorage.getItem('mf:ovtab2') || 'progress' } catch { return 'progress' } })
+  const pick = (v) => { setView(v); try { localStorage.setItem('mf:ovtab2', v) } catch { /* noop */ } }
   return (
     <div>
       <div className="page-h">
-        <div><h1>Panorama</h1><p className="muted">{view === 'metrics' ? 'Todas las cuentas de un vistazo. Tocá un cliente para ver su detalle.' : 'Dónde prestar atención hoy, cliente por cliente.'}</p></div>
-        <div className="seg"><button className={view === 'progress' ? 'on' : ''} onClick={() => pick('progress')}>Estado de clientes</button><button className={view === 'metrics' ? 'on' : ''} onClick={() => pick('metrics')}>Métricas</button></div>
+        <div><h1>{greet()}, {user.name.split(' ')[0]}</h1><p className="muted">{view === 'metrics' ? 'Todas las cuentas de un vistazo. Tocá un cliente para ver su detalle.' : view === 'day' ? 'Tus tareas, aprobaciones y cambios pendientes.' : 'Dónde prestar atención hoy, cliente por cliente.'}</p></div>
+        <div className="seg">{[['progress', 'Estado de clientes'], ['metrics', 'Métricas'], ['day', 'Mi día']].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => pick(k)}>{l}</button>)}</div>
       </div>
-      {view === 'metrics' ? <MetricsOverview /> : <ProgressView />}
+      {view === 'metrics' ? <MetricsOverview /> : view === 'day' ? <AdminHome embedded /> : <ProgressView />}
     </div>
   )
 }

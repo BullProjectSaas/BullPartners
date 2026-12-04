@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import CalendarPage from './Calendar.jsx'
 import { useStore, TASK_STATUS, PRIORITY, monthKey } from '../store.jsx'
 import { Avatar, StatusBadge, PriorityBadge, Modal, Field, UserSelect, FilePicker, FileList, Comments, Empty, fmtDate, isOverdue, go, Badge } from '../ui.jsx'
 
@@ -123,7 +124,8 @@ export function TaskRow({ t, showClient = true, onOpen }) {
 /* ---------- Página Tareas ---------- */
 export default function TasksPage({ clientId, embedded }) {
   const { view, user, actions } = useStore()
-  const [mode, setMode] = useState(() => localStorage.getItem('mf:taskmode') || 'list')
+  const [modeRaw, setMode] = useState(() => localStorage.getItem('mf:taskmode') || 'list')
+  const mode = embedded && modeRaw === 'calendar' ? 'list' : modeRaw
   const [who, setWho] = useState(clientId ? 'all' : 'me')
   const [cl, setCl] = useState(clientId || 'all')
   const [vis, setVis] = useState('all')
@@ -151,6 +153,7 @@ export default function TasksPage({ clientId, embedded }) {
         <div className="seg">
           <button className={mode === 'list' ? 'on' : ''} onClick={() => setM('list')}>☰ Lista</button>
           <button className={mode === 'kanban' ? 'on' : ''} onClick={() => setM('kanban')}>▦ Tablero</button>
+          {!embedded && <button className={mode === 'calendar' ? 'on' : ''} onClick={() => setM('calendar')}>📅 Calendario</button>}
         </div>
         {!clientId && <select value={cl} onChange={(e) => setCl(e.target.value)}><option value="all">Todos los clientes</option>{view.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
         <select value={who} onChange={(e) => setWho(e.target.value)}><option value="all">Todos los responsables</option><option value="me">Mis tareas</option><option value="client">Asignadas al cliente</option></select>
@@ -159,7 +162,7 @@ export default function TasksPage({ clientId, embedded }) {
         {embedded && <button className="btn primary sm" onClick={() => setCreating(true)}>+ Tarea</button>}
       </div>
 
-      {mode === 'list' && who === 'me' && !clientId ? (
+      {mode === 'calendar' && !embedded ? <CalendarPage embedded /> : mode === 'list' && who === 'me' && !clientId ? (
         <div className="stack">
           {view.clients.map((c) => ({ c, g: tasks.filter((t) => t.clientId === c.id && (showDone || t.status !== 'completada')) })).filter((x) => x.g.length).map(({ c, g }) => (
             <div key={c.id} className="card flush">
