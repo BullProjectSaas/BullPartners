@@ -58,7 +58,8 @@ const P = {
   money: 'M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9v.01M18 15v.01', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2', file: 'M4 4h6l2 2h8v13H4z', cal: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', sales: 'M3 17l6-6 4 4 8-8M15 7h6v6',
 }
-const Icon = ({ n }) => <svg className="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={P[n]} /></svg>
+const ICON_COLOR = { home: '#2563EB', users: '#7C3AED', check: '#16A34A', image: '#EA580C', money: '#CA8A04', gear: '#64748B', chart: '#0891B2', file: '#D97706', cal: '#DB2777', sales: '#16A34A' }
+const Icon = ({ n }) => <svg className="nav-svg" style={{ color: ICON_COLOR[n] }} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={P[n]} /></svg>
 const STAFF_NAV = [['', 'home', 'Inicio'], ['clients', 'users', 'Clientes'], ['tasks', 'check', 'Tareas'], ['approvals', 'image', 'Aprobaciones'], ['finance', 'money', 'Finanzas']]
 const CLIENT_NAV = [['', 'home', 'Inicio'], ['sales', 'sales', 'Ventas'], ['approvals', 'check', 'Aprobar'], ['reports', 'chart', 'Reportes'], ['files', 'file', 'Archivos'], ['calendar', 'cal', 'Calendario']]
 const ADS_DOT = { running: '#16A34A', paused: '#D97706', prelaunch: '#2563EB' }
@@ -92,6 +93,7 @@ export default function App() {
   const { parts } = useRoute()
   const [menu, setMenu] = useState(false)
   const [q, setQ] = useState('')
+  const [showClients, setShowClients] = useState(false)
   if (loading) return <div className="login"><p className="muted">Cargando…</p></div>
   if (noProfile) return <div className="login"><div className="login-card"><h2>Tu cuenta no tiene acceso</h2><p className="muted">Pedile a Bull Partners que te habilite.</p><p className="muted sm mt-s">Cuenta: {authUser?.email}<br />ID: {authUser?.uid}{profileError && <><br />Error: {profileError}</>}</p><button className="btn mt" onClick={logout}>Salir</button></div></div>
   if (!user) return <Login />
@@ -143,9 +145,9 @@ export default function App() {
           ))}
         </nav>
         {staff && view.clients.length > 0 && <div className="side-clients">
-          <small>Clientes</small>
-          {view.clients.length > 6 && <input className="side-search" placeholder="Buscar cliente…" value={q} onClick={(e) => e.stopPropagation()} onChange={(e) => setQ(e.target.value)} />}
-          {view.clients.filter((c) => c.status !== 'finalizado' && (!q || (c.name || '').toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map((c) => (
+          <button className="side-toggle" onClick={(e) => { e.stopPropagation(); setShowClients(!showClients) }}><span>{showClients ? '▾' : '▸'}</span>Clientes<span className="muted">{view.clients.filter((c) => c.status !== 'finalizado').length}</span></button>
+          {showClients && view.clients.length > 6 && <input className="side-search" placeholder="Buscar cliente…" value={q} onClick={(e) => e.stopPropagation()} onChange={(e) => setQ(e.target.value)} />}
+          {showClients && view.clients.filter((c) => c.status !== 'finalizado' && (!q || (c.name || '').toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map((c) => (
             <a key={c.id} href={`#/clients/${c.id}`} className={page === 'clients' && parts[1] === c.id ? 'on' : ''} title={c.name}>
               <span className="ads-dot" style={{ background: ADS_DOT[c.adsStatus || 'prelaunch'] }} /><span className="ellip">{c.name}</span>
             </a>))}

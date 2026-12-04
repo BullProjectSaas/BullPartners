@@ -457,3 +457,9 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .ads-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin: 0 5px; }
 .ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .side-settings { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+.side-toggle { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; padding: 4px 10px 6px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; cursor: pointer; }
+.side-toggle:hover { color: var(--text); }
+.side-toggle span:first-child { width: 10px; }
+.side-toggle .muted { margin-left: auto; font-weight: 500; }
+.nav-svg { opacity: 1 !important; }
