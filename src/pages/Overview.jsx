@@ -19,14 +19,16 @@ const roasTxt = (v) => (v == null ? '—' : v.toFixed(1).replace('.', ',') + 'x'
 const daysTxt = (v) => (v == null ? '—' : v < 1 ? 'mismo día' : Math.round(v) + (Math.round(v) === 1 ? ' día' : ' días'))
 
 /* Carga y calcula los datos de un cliente para el rango. */
-async function loadClient(client, range) {
+async function loadClient(client, range, stale) {
   const q = { since: range.since, until: range.until }
   const off = new Set(client.excludedCampaigns || [])
   const isOn = (c) => !off.has(c || '')
+  const o = stale ? { stale: true } : undefined
   const [rows, spend] = await Promise.all([
-    sheetApi(client, { action: 'rows', ...q }),
-    sheetApi(client, { action: 'spend', ...q }).catch((e) => ({ hasSpend: false, error: e.message })),
+    sheetApi(client, { action: 'rows', ...q }, o),
+    sheetApi(client, { action: 'spend', ...q }, o).catch((e) => ({ hasSpend: false, error: e.message })),
   ])
+  if (stale && (!rows || !spend)) return null
   const sum = computeSummary(
     (rows.rows || []).filter((r) => isOn(r.campaign)),
     spend.hasSpend ? { ...spend, rows: (spend.rows || []).filter((r) => isOn(r.campaign_name)), daily: (spend.daily || []).filter((d) => isOn(d.campaign_name)) } : spend,
@@ -107,9 +109,12 @@ function MetricsOverview() {
     const integP = getIntegration().catch(() => null)
     for (const c of clients) {
       if (!c.salesUrl) { setData((p) => ({ ...p, [c.id]: { none: true } })); continue }
+      // Primero lo último guardado (al instante), después lo actualizado.
+      loadClient(c, range, true).then((r) => r && alive && setData((p) => (p[c.id]?.fresh ? p : { ...p, [c.id]: { ...p[c.id], ...r, updating: true } }))).catch(() => {})
       loadClient(c, range)
+        .then((r) => ({ ...r, fresh: true, updating: false }))
         .then((r) => alive && setData((p) => ({ ...p, [c.id]: { ...p[c.id], ...r } })))
-        .catch((e) => alive && setData((p) => ({ ...p, [c.id]: { ...p[c.id], error: e.message } })))
+        .catch((e) => alive && setData((p) => ({ ...p, [c.id]: { ...p[c.id], updating: false, error: p[c.id]?.sum ? null : e.message } })))
       ;(c.adAccountId ? Promise.resolve(c.adAccountId) : integP.then((integ) => adminApi(integ, { action: 'config', client: c.salesKey }).then((r) => r.config?.adAccountId)).catch(() => null))
         .then((acc) => loadCampaigns(c, acc))
         .then((camps) => alive && setData((p) => ({ ...p, [c.id]: { ...p[c.id], camps: camps || { unknown: true } } })))

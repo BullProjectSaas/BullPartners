@@ -37,9 +37,24 @@ const recent = new Map() // caché corta de lecturas (60 s)
 const TRANSIENT = /Service invoked too many times|Servicio invocado demasiadas veces|Lock|timed out|tiempo|temporarily|temporalmente|rate|demasiadas|limit|Internal error|interno|\(código (4|17|32|613|80004)\b|try again|intent/i
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function callScript(base, params, msgs) {
+/* Copia guardada en el navegador de la última respuesta (para mostrar métricas al instante). */
+const LS = 'mf:c:'
+function lsGet(url) { try { const v = JSON.parse(localStorage.getItem(LS + url)); return v && Date.now() - v.at < 3 * 86400000 ? v.data : null } catch { return null } }
+function lsPut(url, data) {
+  try {
+    const s = JSON.stringify({ at: Date.now(), data })
+    if (s.length > 400000) return
+    try { localStorage.setItem(LS + url, s) } catch {
+      Object.keys(localStorage).filter((k) => k.startsWith(LS)).forEach((k) => localStorage.removeItem(k))
+      localStorage.setItem(LS + url, s)
+    }
+  } catch { /* sin almacenamiento: no pasa nada */ }
+}
+
+async function callScript(base, params, msgs, opts = {}) {
   const url = `${base}?${new URLSearchParams(params)}`
   const read = READS.has(params.action)
+  if (read && opts.stale) return lsGet(url)
   if (read) {
     const hit = recent.get(url)
     if (hit && Date.now() - hit.at < 60000) return hit.data
@@ -72,7 +87,7 @@ async function callScript(base, params, msgs) {
           if (read && TRANSIENT.test(data.error)) { lastErr.transient = true; continue }
           throw lastErr
         }
-        if (read) recent.set(url, { at: Date.now(), data })
+        if (read) { recent.set(url, { at: Date.now(), data }); if (['rows', 'spend', 'meta'].includes(params.action)) lsPut(url, data) }
         return data
       } finally { clearTimeout(timer); release() }
     }
@@ -94,13 +109,16 @@ export async function adminApi(integ, params) {
 }
 
 /* Conexión con la planilla de leads del cliente (Apps Script publicado como aplicación web). */
-export async function sheetApi(client, params) {
+/* opts.stale = true: devuelve al instante la última copia guardada (o null), sin ir a internet. */
+export async function sheetApi(client, params, opts) {
   if (!client?.salesUrl) throw new Error('Este cliente todavía no tiene conectada su planilla de leads.')
+  const stale = opts?.stale
   const data = await callScript(client.salesUrl.trim(), { ...params, key: client.salesKey || '' }, {
     network: 'No se pudo conectar con la planilla. Revisá tu internet y probá de nuevo.',
     auth: 'La conexión pide iniciar sesión: el script tiene que estar publicado con acceso "Cualquier usuario".',
     weird: 'La planilla respondió algo inesperado. Probá de nuevo en un momento.',
-  })
+  }, { stale })
+  if (stale) return data
   if (!READS.has(params.action)) clearScriptCache()
   return data
 }

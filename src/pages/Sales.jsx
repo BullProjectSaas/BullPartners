@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useStore, monthKey, monthLabel, addMonths, fmtMoney, sheetApi } from '../store.jsx'
+import { useStore, fmtMoney, sheetApi } from '../store.jsx'
 import { Card, Stat, Empty, Badge, Modal, fmtDate, useRoute } from '../ui.jsx'
 import SalesChart from './SalesChart.jsx'
 import { computeSummary } from '../salesMath.js'
@@ -108,11 +108,15 @@ export default function SalesPage() {
   const loadSummary = useCallback(async () => {
     if (!client?.salesUrl) return
     setSum(null); setErr('')
+    const q = { since: range.since, until: range.until }
+    let shown = false
+    Promise.all([sheetApi(client, { action: 'rows', ...q }, { stale: true }), sheetApi(client, { action: 'spend', ...q }, { stale: true })])
+      .then(([r, s]) => { if (r && s && !shown) setSum(computeSummary(r.rows, s, range.since, range.until)) }).catch(() => {})
     try {
-      const q = { since: range.since, until: range.until }
       const [rows, spend] = await Promise.all([sheetApi(client, { action: 'rows', ...q }), sheetApi(client, { action: 'spend', ...q }).catch((e) => ({ hasSpend: false, error: e.message }))])
+      shown = true
       setSum(computeSummary(rows.rows, spend, range.since, range.until))
-    } catch (e) { setErr(e.message) }
+    } catch (e) { shown = true; setErr(e.message) }
   }, [client?.salesUrl, client?.salesKey, range.since, range.until]) // eslint-disable-line
   useEffect(() => { loadSummary() }, [loadSummary])
 
