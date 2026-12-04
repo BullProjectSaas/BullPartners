@@ -77,7 +77,10 @@ export default function ClientsStatus() {
               </td>
               <td className="l">{!open.length ? <span className="pill on"><i />✓ Sin tareas asignadas</span>
                 : open.length === 1 ? <span>{open[0].title}</span>
-                : flow ? <span className="pill blue"><i />{flow.current.name} · {flow.doneTasks}/{flow.blockTasks}</span>
+                : flow ? <div style={{ minWidth: 220 }}>
+                    <div className="row between gap-s"><b className="sm">{flow.current.name}</b><small className="muted">{flow.doneTasks}/{flow.blockTasks} tareas</small></div>
+                    <div className="row gap-s mt-s"><Bar value={((flow.step - 1) / flow.total) * 100} /><small className="muted" style={{ whiteSpace: 'nowrap' }}>Etapa {flow.step}/{flow.total}</small></div>
+                  </div>
                 : <span>{open.length} tareas abiertas</span>}</td>
               <td className={overdue ? 'neg' : ''}>{overdue || '—'}</td>
               <td className="l">{msgs.length ? <a href={msgs[0].link} onClick={(e) => e.stopPropagation()} title={msgs[0].text}>💬 {msgs[0].text.slice(0, 50)}{msgs[0].text.length > 50 ? '…' : ''}{msgs.length > 1 ? ` (+${msgs.length - 1})` : ''}</a> : <span className="muted">—</span>}</td>
