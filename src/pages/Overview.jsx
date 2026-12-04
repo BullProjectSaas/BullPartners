@@ -3,7 +3,6 @@ import { useStore, sheetApi, fmtMoney, getIntegration, adminApi } from '../store
 import { computeSummary } from '../salesMath.js'
 import { Empty, go } from '../ui.jsx'
 import ProgressView from './Progress.jsx'
-import { useRefreshAdsStatus } from '../adsStatus.jsx'
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const RANGES = [['yesterday', 'Ayer'], ['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['month', 'Este mes']]
@@ -82,9 +81,9 @@ export default function OverviewPage() {
   return (
     <div>
       <div className="page-h">
-        <div><h1>Panorama de clientes</h1><p className="muted">{view === 'metrics' ? 'Todas las cuentas de un vistazo. Tocá un cliente para ver su detalle.' : 'En qué bloque de su flujo está cada cliente.'}</p></div>
+        <div><h1>Panorama</h1><p className="muted">{view === 'metrics' ? 'Todas las cuentas de un vistazo. Tocá un cliente para ver su detalle.' : 'Dónde prestar atención hoy, cliente por cliente.'}</p></div>
+        <div className="seg"><button className={view === 'progress' ? 'on' : ''} onClick={() => pick('progress')}>Estado de clientes</button><button className={view === 'metrics' ? 'on' : ''} onClick={() => pick('metrics')}>Métricas</button></div>
       </div>
-      <div className="tabs mb"><button className={view === 'metrics' ? 'on' : ''} onClick={() => pick('metrics')}>📈 Métricas</button><button className={view === 'progress' ? 'on' : ''} onClick={() => pick('progress')}>🧩 Avance de tareas</button></div>
       {view === 'metrics' ? <MetricsOverview /> : <ProgressView />}
     </div>
   )
@@ -92,7 +91,6 @@ export default function OverviewPage() {
 
 function MetricsOverview() {
   const { view } = useStore()
-  useRefreshAdsStatus(view.clients)
   const [rk, setRk] = useState('7')
   const [data, setData] = useState({})
   const order = (c) => (data[c.id]?.none ? -1 : data[c.id]?.sum?.total?.spend || 0)

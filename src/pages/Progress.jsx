@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ADS_STATUS } from '../adsStatus.jsx'
 import { useStore } from '../store.jsx'
 import { Avatar, Badge, Empty, Progress as Bar, go, today } from '../ui.jsx'
 
@@ -28,7 +29,51 @@ export function flowStates(tasks, clients) {
   })
 }
 
-export default function ProgressView() {
+export default function ClientsStatus() {
+  const { view, actions, user } = useStore()
+  const clients = view.clients.filter((c) => c.status !== 'finalizado')
+  const tasks = view.allTasks || view.tasks
+  const states = flowStates(tasks, clients)
+  const clientIds = new Set(view.users.filter((u) => u.role === 'client').map((u) => u.id))
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
+  const rows = clients.map((c) => {
+    const open = tasks.filter((t) => t.clientId === c.id && !t.locked && t.status !== 'completada')
+    const overdue = open.filter((t) => t.due && t.due < today()).length
+    const flow = states.find((s) => s.clientId === c.id && s.current)
+    const msgs = [...view.comments.filter((m) => m.clientId === c.id && clientIds.has(m.by) && m.at > weekAgo).map((m) => ({ ...m, link: `#/${m.targetType}/${m.targetId}` })),
+      ...(view.news || []).filter((n) => n.clientId === c.id && clientIds.has(n.by) && n.at > weekAgo).map((n) => ({ ...n, link: `#/clients/${c.id}` }))].sort((a, b) => b.at.localeCompare(a.at))
+    const score = overdue * 10 + msgs.length * 5 + open.length
+    return { c, open, overdue, flow, msgs, score }
+  }).sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name))
+  const ads = (c) => c.adsStatus || 'prelaunch'
+  return (
+    <div className="card flush ov-wrap">
+      <table className="ov">
+        <thead><tr><th>Cliente</th><th className="l">Anuncios</th><th className="l">En qué está</th><th>Vencidas</th><th className="l">Comunicados (7 días)</th></tr></thead>
+        <tbody>
+          {rows.map(({ c, open, overdue, flow, msgs }) => (
+            <tr key={c.id} onClick={() => go(`#/clients/${c.id}`)}>
+              <td><b>{c.name}</b></td>
+              <td className="l" onClick={(e) => e.stopPropagation()}>
+                {user.role === 'admin'
+                  ? <select className="sm" value={ads(c)} style={{ color: ADS_STATUS[ads(c)].color, fontWeight: 600 }} onChange={(e) => actions.setAdsStatus(c.id, e.target.value, null)}>{Object.entries(ADS_STATUS).map(([k, s]) => <option key={k} value={k}>{s.icon} {s.label}</option>)}</select>
+                  : <span style={{ color: ADS_STATUS[ads(c)].color }}>{ADS_STATUS[ads(c)].icon} {ADS_STATUS[ads(c)].label}</span>}
+              </td>
+              <td className="l">{!open.length ? <span className="pill on"><i />✓ Sin tareas asignadas</span>
+                : open.length === 1 ? <span>{open[0].title}</span>
+                : flow ? <span className="pill blue"><i />{flow.current.name} · {flow.doneTasks}/{flow.blockTasks}</span>
+                : <span>{open.length} tareas abiertas</span>}</td>
+              <td className={overdue ? 'neg' : ''}>{overdue || '—'}</td>
+              <td className="l">{msgs.length ? <a href={msgs[0].link} onClick={(e) => e.stopPropagation()} title={msgs[0].text}>💬 {msgs[0].text.slice(0, 50)}{msgs[0].text.length > 50 ? '…' : ''}{msgs.length > 1 ? ` (+${msgs.length - 1})` : ''}</a> : <span className="muted">—</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function ProgressView() {
   const { view } = useStore()
   const clients = view.clients.filter((c) => c.status !== 'finalizado')
   const states = flowStates(view.allTasks || [], clients)

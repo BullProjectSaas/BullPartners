@@ -3,7 +3,7 @@ import { useStore, sendReset, getIntegration, adminApi, getPendingSecret, savePe
 import { Modal, Field, Card, Progress, Badge, Empty, Avatar, Tabs, Stat, UserSelect, go, fmtDate, fmtDateTime } from '../ui.jsx'
 import TasksPage, { TaskRow } from './Tasks.jsx'
 import { ClientFlows, WorkflowPicker } from './Workflows.jsx'
-import { AdsBadge, useRefreshAdsStatus } from '../adsStatus.jsx'
+import { AdsBadge } from '../adsStatus.jsx'
 import ApprovalsPage, { DelivCard } from './Deliverables.jsx'
 import ReportsPage from './Reports.jsx'
 import FilesPage from './Files.jsx'
@@ -240,7 +240,6 @@ export function ClientDetail({ id }) {
 
 export default function ClientsPage() {
   const { view, user } = useStore()
-  useRefreshAdsStatus(view.clients)
   const [creating, setCreating] = useState(false)
   return (
     <div>
