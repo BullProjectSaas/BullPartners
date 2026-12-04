@@ -42,11 +42,27 @@ export default function ClientsStatus() {
     const flow = states.find((s) => s.clientId === c.id && s.current)
     const msgs = [...view.comments.filter((m) => m.clientId === c.id && clientIds.has(m.by) && m.at > weekAgo).map((m) => ({ ...m, link: `#/${m.targetType}/${m.targetId}` })),
       ...(view.news || []).filter((n) => n.clientId === c.id && clientIds.has(n.by) && n.at > weekAgo).map((n) => ({ ...n, link: `#/clients/${c.id}` }))].sort((a, b) => b.at.localeCompare(a.at))
-    const score = overdue * 10 + msgs.length * 5 + open.length
-    return { c, open, overdue, flow, msgs, score }
-  }).sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name))
+    return { c, open, overdue, flow, msgs }
+  })
   const ads = (c) => c.adsStatus || 'prelaunch'
+  const ADS_ORDER = { paused: 0, prelaunch: 1, running: 2 }
+  const CRIT = {
+    overdue: ['Vencidas', (a, b) => b.overdue - a.overdue],
+    msgs: ['Comunicados', (a, b) => b.msgs.length - a.msgs.length],
+    open: ['Tareas abiertas', (a, b) => b.open.length - a.open.length],
+    ads: ['Estado de anuncios', (a, b) => ADS_ORDER[ads(a.c)] - ADS_ORDER[ads(b.c)]],
+    name: ['Nombre', (a, b) => a.c.name.localeCompare(b.c.name)],
+  }
+  const [sortBy, setSortBy] = useState(() => { try { return JSON.parse(localStorage.getItem('mf:cssort')) || ['overdue', 'msgs'] } catch { return ['overdue', 'msgs'] } })
+  const toggle = (k) => { const n = sortBy.includes(k) ? sortBy.filter((x) => x !== k) : [...sortBy, k]; setSortBy(n); try { localStorage.setItem('mf:cssort', JSON.stringify(n)) } catch { /* noop */ } }
+  rows.sort((a, b) => { for (const k of sortBy) { const d = CRIT[k][1](a, b); if (d) return d } return a.c.name.localeCompare(b.c.name) })
   return (
+    <div>
+    <div className="row gap-s mb" style={{ flexWrap: 'wrap' }}>
+      <small className="muted">Ordenar por:</small>
+      {Object.entries(CRIT).map(([k, [label]]) => { const i = sortBy.indexOf(k); return (
+        <button key={k} className={'btn sm' + (i >= 0 ? ' primary' : '')} onClick={() => toggle(k)}>{i >= 0 && sortBy.length > 1 ? `${i + 1}. ` : ''}{label}</button>) })}
+    </div>
     <div className="card flush ov-wrap">
       <table className="ov">
         <thead><tr><th>Cliente</th><th className="l">Anuncios</th><th className="l">En qué está</th><th>Vencidas</th><th className="l">Comunicados (7 días)</th></tr></thead>
@@ -69,6 +85,7 @@ export default function ClientsStatus() {
           ))}
         </tbody>
       </table>
+    </div>
     </div>
   )
 }
