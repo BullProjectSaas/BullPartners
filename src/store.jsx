@@ -584,7 +584,8 @@ function buildActions(mutate, getUser, getDb) {
         d.history.push({ id: uid(), action: approved ? 'approved' : 'changes', by: me(), at: now(), comment: comment || '' })
         if (comment) db.comments.push({ id: uid(), targetType: 'deliverable', targetId: id, clientId: d.clientId, text: (approved ? '✅ ' : '✏️ Cambios: ') + comment, by: me(), at: now(), internal: false })
         const name = getUser()?.name
-        notify(db, staffFor(db, d.clientId), approved ? `${name} aprobó "${d.title}"` : `${name} pidió cambios en "${d.title}"`, `#/deliverable/${id}`)
+        if (approved && getUser()?.role !== 'client') notify(db, clientUsers(db, d.clientId), `${getUser()?.name} aprobó "${d.title}" con tu corrección`, `#/deliverable/${id}`)
+        else notify(db, staffFor(db, d.clientId), approved ? `${name} aprobó "${d.title}"` : `${name} pidió cambios en "${d.title}"`, `#/deliverable/${id}`)
       })
     },
     deleteDeliverable(id) { mutate((db) => { db.deliverables = db.deliverables.filter((d) => d.id !== id) }) },

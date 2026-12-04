@@ -127,6 +127,7 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
           <div className="row gap wrap mt">
             <button className="btn" onClick={startEdit}>{type === 'guion' ? '✏️ Nueva versión' : '⬆️ Subir nueva versión'}</button>
             {(d.status === 'borrador' || d.status === 'cambios') && <button className="btn primary" onClick={() => actions.saveDeliverable({ id: d.id }, null, true)}>Enviar a aprobación</button>}
+            {['borrador', 'cambios', 'aprobacion'].includes(d.status) && <button className="btn success" onClick={() => { if (confirm('¿Aprobar este entregable en nombre del cliente? Queda registrado en el historial.')) { actions.decide(d.id, true, 'Aprobado por el equipo (corrección enviada por el cliente)'); onClose() } }}>✓ Aprobar nosotros</button>}
             <span className="grow" />
             <button className="btn danger ghost" onClick={() => { if (confirm('¿Eliminar entregable?')) { actions.deleteDeliverable(d.id); onClose() } }}>Eliminar</button>
           </div>
