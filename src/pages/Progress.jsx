@@ -45,10 +45,13 @@ export default function ClientsStatus() {
     return { c, open, overdue, flow, msgs }
   })
   const ads = (c) => c.adsStatus || 'prelaunch'
+  // Avance del flujo de 0 a 1 (los que no tienen flujo en curso van al final).
+  const prog = (r) => (r.flow ? (r.flow.step - 1 + (r.flow.blockTasks ? r.flow.doneTasks / r.flow.blockTasks : 0)) / r.flow.total : 2)
   const ADS_ORDER = { paused: 0, prelaunch: 1, running: 2 }
   const CRIT = {
     overdue: ['Vencidas', (a, b) => b.overdue - a.overdue],
     msgs: ['Comunicados', (a, b) => b.msgs.length - a.msgs.length],
+    flow: ['Avance del flujo', (a, b) => prog(a) - prog(b)],
     open: ['Tareas abiertas', (a, b) => b.open.length - a.open.length],
     ads: ['Estado de anuncios', (a, b) => ADS_ORDER[ads(a.c)] - ADS_ORDER[ads(b.c)]],
     name: ['Nombre', (a, b) => a.c.name.localeCompare(b.c.name)],
