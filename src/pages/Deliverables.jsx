@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useStore, DELIV_STATUS, monthKey, monthLabel, addMonths } from '../store.jsx'
 import { Modal, Field, DelivBadge, Comments, Empty, readFile, fmtDateTime, go, Tabs, Badge, useSrc, VideoEmbed, embedUrl } from '../ui.jsx'
 
-const ACTION_LABEL = { created: 'Creado', sent: 'Enviado a aprobación', approved: 'Aprobado', changes: 'Cambios solicitados', version: 'Nueva versión' }
+const ACTION_LABEL = { created: 'Creado', sent: 'Enviado a aprobación', approved: 'Aprobado', changes: 'Cambios solicitados', version: 'Nueva versión', reopened: 'Volvió a revisión' }
 
 function Media({ v }) {
   const src = useSrc(v?.url)
@@ -108,7 +108,7 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
           <div className="decide">
             <p><b>¿Qué te parece?</b> Aprobalo o contanos qué cambiar.</p>
             <div className="row gap wrap">
-              <button className="btn success big" onClick={() => { actions.decide(d.id, true, ''); onClose() }}>✓ Aprobar</button>
+              <button className="btn success big" onClick={() => { if (confirm('¿Confirmás que querés aprobar esta pieza?')) { actions.decide(d.id, true, ''); onClose() } }}>✓ Aprobar</button>
               <button className="btn big" onClick={() => setReject(true)}>✏️ Solicitar cambios</button>
             </div>
           </div>
@@ -119,7 +119,13 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
             <div className="row gap"><button className="btn ghost" onClick={() => setReject(false)}>Volver</button><button className="btn primary" disabled={!comment.trim()} onClick={() => { actions.decide(d.id, false, comment.trim()); onClose() }}>Enviar solicitud</button></div>
           </div>
         )}
-        {!staff && d.status === 'aprobado' && <div className="callout ok">✅ Aprobaste esta pieza. ¡Gracias!</div>}
+        {!staff && d.status === 'aprobado' && !reject && <div className="callout ok">
+          <p>✅ Esta pieza está aprobada. Si la aprobaste sin querer o querés revisarla de nuevo, podés volver atrás.</p>
+          <div className="row gap wrap mt-s">
+            <button className="btn" onClick={() => { if (confirm('¿Volver esta pieza a "por aprobar"?')) actions.reopenDeliverable(d.id) }}>↩ Volver a revisar</button>
+            <button className="btn" onClick={() => setReject(true)}>✏️ Solicitar cambios</button>
+          </div>
+        </div>}
         {!staff && d.status === 'cambios' && <div className="callout warn">Recibimos tu pedido de cambios. Te avisamos cuando esté la nueva versión.</div>}
 
         {/* Acciones del equipo */}
@@ -128,6 +134,7 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
             <button className="btn" onClick={startEdit}>{type === 'guion' ? '✏️ Nueva versión' : '⬆️ Subir nueva versión'}</button>
             {(d.status === 'borrador' || d.status === 'cambios') && <button className="btn primary" onClick={() => actions.saveDeliverable({ id: d.id }, null, true)}>Enviar a aprobación</button>}
             {['borrador', 'cambios', 'aprobacion'].includes(d.status) && <button className="btn success" onClick={() => { if (confirm('¿Aprobar este entregable en nombre del cliente? Queda registrado en el historial.')) { actions.decide(d.id, true, 'Aprobado por el equipo (corrección enviada por el cliente)'); onClose() } }}>✓ Aprobar nosotros</button>}
+            {d.status === 'aprobado' && <button className="btn" onClick={() => { if (confirm('¿Volver esta pieza a "por aprobar"? El cliente va a tener que aprobarla de nuevo.')) actions.reopenDeliverable(d.id) }}>↩ Volver a "por aprobar"</button>}
             <span className="grow" />
             <button className="btn danger ghost" onClick={() => { if (confirm('¿Eliminar entregable?')) { actions.deleteDeliverable(d.id); onClose() } }}>Eliminar</button>
           </div>

@@ -697,6 +697,18 @@ function buildActions(mutate, getUser, getDb) {
         else notify(db, staffFor(db, d.clientId), approved ? `${name} aprobó "${d.title}"` : `${name} pidió cambios en "${d.title}"`, `#/deliverable/${id}`)
       })
     },
+    /* Retroceder: una pieza aprobada vuelve a "por aprobar" (lo puede hacer el equipo o el cliente). */
+    reopenDeliverable(id) {
+      mutate((db) => {
+        const d = db.deliverables.find((x) => x.id === id)
+        if (!d) return
+        d.status = 'aprobacion'
+        d.history.push({ id: uid(), action: 'reopened', by: me(), at: now(), comment: '' })
+        const u = getUser()
+        const to = u?.role === 'client' ? staffFor(db, d.clientId) : clientUsers(db, d.clientId)
+        notify(db, to, `${u?.name} volvió a poner "${d.title}" en revisión`, `#/deliverable/${id}`)
+      })
+    },
     deleteDeliverable(id) { mutate((db) => { db.deliverables = db.deliverables.filter((d) => d.id !== id) }) },
     /* Reportes */
     saveReport(r, publish) {

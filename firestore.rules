@@ -40,7 +40,7 @@ service cloud.firestore {
     match /deliverables/{id} {
       allow read: if staff() || (mine() && resource.data.status in ['aprobacion', 'cambios', 'aprobado']);
       allow create, delete: if staff();
-      allow update: if staff() || (mine() && resource.data.status == 'aprobacion' && onlyChanges(['status', 'history']));
+      allow update: if staff() || (mine() && resource.data.status in ['aprobacion', 'aprobado'] && request.resource.data.status in ['aprobacion', 'aprobado', 'cambios'] && onlyChanges(['status', 'history']));
     }
     match /reports/{id} {
       allow read: if staff() || (mine() && resource.data.published == true);
