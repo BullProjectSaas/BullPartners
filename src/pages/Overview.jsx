@@ -99,8 +99,8 @@ export default function OverviewPage() {
 
 /* ---------- Métricas precargadas ----------
    Lo último calculado de cada cliente se guarda en su ficha (compartido por todo el equipo),
-   así al entrar se ve todo al instante. Solo se vuelve a pedir a la planilla/Meta si tiene más de 15 minutos. */
-const FRESH_MS = 15 * 60 * 1000
+   así al entrar se ve todo al instante. Solo se vuelve a pedir a la planilla/Meta si tiene más de 1 hora. */
+const FRESH_MS = 60 * 60 * 1000
 const running = {}
 function refreshMetrics(c, rk, force) {
   const snap = c.metrics?.[rk]
