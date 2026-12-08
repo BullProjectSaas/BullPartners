@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { doc, updateDoc } from 'firebase/firestore'
+import { fs } from '../firebase.js'
 import { useStore, sheetApi, fmtMoney, getIntegration, adminApi } from '../store.jsx'
 import { computeSummary } from '../salesMath.js'
 import { Empty, go } from '../ui.jsx'
@@ -81,6 +83,7 @@ function Trend({ days }) {
 
 export default function OverviewPage() {
   const { user } = useStore()
+  usePrewarmMetrics()
   const [view, setView] = useState(() => { try { return localStorage.getItem('mf:ovtab2') || 'progress' } catch { return 'progress' } })
   const pick = (v) => { setView(v); try { localStorage.setItem('mf:ovtab2', v) } catch { /* noop */ } }
   return (
@@ -94,41 +97,78 @@ export default function OverviewPage() {
   )
 }
 
+/* ---------- Métricas precargadas ----------
+   Lo último calculado de cada cliente se guarda en su ficha (compartido por todo el equipo),
+   así al entrar se ve todo al instante. Solo se vuelve a pedir a la planilla/Meta si tiene más de 15 minutos. */
+const FRESH_MS = 15 * 60 * 1000
+const running = {}
+function refreshMetrics(c, rk, force) {
+  const snap = c.metrics?.[rk]
+  if (!c.salesUrl || running[c.id + rk]) return running[c.id + rk]
+  if (!force && snap?.at && Date.now() - new Date(snap.at).getTime() < FRESH_MS) return null
+  const range = rangeOf(rk)
+  const acc = c.adAccountId
+    ? Promise.resolve(c.adAccountId)
+    : getIntegration().then((integ) => adminApi(integ, { action: 'config', client: c.salesKey })).then((r) => r.config?.adAccountId).catch(() => null)
+  const job = Promise.all([
+    loadClient(c, range),
+    acc.then((a) => loadCampaigns(c, a)).catch(() => null),
+  ]).then(([r, camps]) => {
+    const out = { total: r.sum.total, days: r.days, camps: camps || { unknown: true }, at: new Date().toISOString() }
+    // Se guarda para todos (solo los administradores pueden escribir la ficha; si no, queda en este navegador).
+    updateDoc(doc(fs, 'clients', c.id), { [`metrics.${rk}`]: JSON.parse(JSON.stringify(out)) }).catch(() => {})
+    return out
+  }).finally(() => { delete running[c.id + rk] })
+  running[c.id + rk] = job
+  return job
+}
+/* Al abrir la app se calienta en segundo plano la vista por defecto (últimos 7 días). */
+export function usePrewarmMetrics() {
+  const { view, user } = useStore()
+  useEffect(() => {
+    if (user?.role !== 'admin') return
+    const t = setTimeout(() => view.clients.filter((c) => c.status !== 'finalizado').forEach((c) => refreshMetrics(c, '7')?.catch(() => {})), 1500)
+    return () => clearTimeout(t)
+  }, [view.clients.length, user?.role]) // eslint-disable-line
+}
+const agoTxt = (iso) => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h` }
+
 function MetricsOverview() {
   const { view } = useStore()
   const [rk, setRk] = useState('7')
-  const [data, setData] = useState({})
-  const order = (c) => (data[c.id]?.none ? -1 : data[c.id]?.sum?.total?.spend || 0)
+  const [live, setLive] = useState({}) // resultados recién calculados en esta pestaña
+  const [busy, setBusy] = useState({})
+  const [errs, setErrs] = useState({})
   const clients = view.clients.filter((c) => c.status !== 'finalizado')
+  const data = {}
+  for (const c of clients) {
+    if (!c.salesUrl) { data[c.id] = { none: true }; continue }
+    const snap = live[c.id + rk] || c.metrics?.[rk]
+    data[c.id] = snap ? { sum: { total: snap.total }, days: snap.days, camps: snap.camps, at: snap.at, updating: busy[c.id + rk] } : { error: errs[c.id + rk], updating: busy[c.id + rk] }
+  }
+  const order = (c) => (data[c.id]?.none ? -1 : data[c.id]?.sum?.total?.spend || 0)
   const sorted = [...clients].sort((a, b) => order(b) - order(a) || a.name.localeCompare(b.name))
-  const range = rangeOf(rk)
-
-  useEffect(() => {
-    let alive = true
-    setData({})
-    const integP = getIntegration().catch(() => null)
+  const run = (force) => {
     for (const c of clients) {
-      if (!c.salesUrl) { setData((p) => ({ ...p, [c.id]: { none: true } })); continue }
-      // Primero lo último guardado (al instante), después lo actualizado.
-      loadClient(c, range, true).then((r) => r && alive && setData((p) => (p[c.id]?.fresh ? p : { ...p, [c.id]: { ...p[c.id], ...r, updating: true } }))).catch(() => {})
-      loadClient(c, range)
-        .then((r) => ({ ...r, fresh: true, updating: false }))
-        .then((r) => alive && setData((p) => ({ ...p, [c.id]: { ...p[c.id], ...r } })))
-        .catch((e) => alive && setData((p) => ({ ...p, [c.id]: { ...p[c.id], updating: false, error: p[c.id]?.sum ? null : e.message } })))
-      ;(c.adAccountId ? Promise.resolve(c.adAccountId) : integP.then((integ) => adminApi(integ, { action: 'config', client: c.salesKey }).then((r) => r.config?.adAccountId)).catch(() => null))
-        .then((acc) => loadCampaigns(c, acc))
-        .then((camps) => alive && setData((p) => ({ ...p, [c.id]: { ...p[c.id], camps: camps || { unknown: true } } })))
-        .catch(() => alive && setData((p) => ({ ...p, [c.id]: { ...p[c.id], camps: { unknown: true } } })))
+      const job = refreshMetrics(c, rk, force)
+      if (!job) continue
+      setBusy((p) => ({ ...p, [c.id + rk]: true }))
+      job.then((out) => setLive((p) => ({ ...p, [c.id + rk]: out })), (e) => setErrs((p) => ({ ...p, [c.id + rk]: e.message })))
+        .finally(() => setBusy((p) => ({ ...p, [c.id + rk]: false })))
     }
-    return () => { alive = false }
-  }, [rk, clients.map((c) => c.id + c.salesUrl).join()]) // eslint-disable-line
+  }
+  useEffect(() => { run(false) }, [rk, clients.map((c) => c.id + c.salesUrl).join()]) // eslint-disable-line
+  const anyBusy = Object.entries(busy).some(([k, v]) => v && k.endsWith(rk))
+  const oldest = clients.map((c) => data[c.id]?.at).filter(Boolean).sort()[0]
 
   const loaded = clients.map((c) => data[c.id]?.sum).filter(Boolean)
   const T = loaded.reduce((a, s) => ({ spend: a.spend + (s.total.spend || 0), leads: a.leads + s.total.leads, sales: a.sales + s.total.sales, revenue: a.revenue + s.total.revenue }), { spend: 0, leads: 0, sales: 0, revenue: 0 })
 
   return (
     <div>
-      <div className="row mb" style={{ justifyContent: 'flex-end' }}>
+      <div className="row mb gap-s" style={{ justifyContent: 'flex-end' }}>
+        <small className="muted">{anyBusy ? 'Actualizando…' : oldest ? `Actualizado ${agoTxt(oldest)}` : ''}</small>
+        <button className="btn ghost sm" disabled={anyBusy} onClick={() => run(true)}>↻ Actualizar</button>
         <div className="seg">{RANGES.map(([k, l]) => <button key={k} className={rk === k ? 'on' : ''} onClick={() => setRk(k)}>{l}</button>)}</div>
       </div>
 
