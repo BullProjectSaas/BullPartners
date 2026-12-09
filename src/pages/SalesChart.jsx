@@ -44,7 +44,7 @@ const rawLabel = (b, unit, long) => {
   return long ? f.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) : String(f.getDate())
 }
 
-export default function SalesChart({ daily, since, until, hasSpend }) {
+export default function SalesChart({ daily, since, until, hasSpend, pins = [], onPin }) {
   const wrap = useRef(null)
   const [w, setW] = useState(700)
   const [hover, setHover] = useState(null)
@@ -104,6 +104,19 @@ export default function SalesChart({ daily, since, until, hasSpend }) {
             )
           })}
           <line x1={padL} x2={w - padR} y1={padT + ih} y2={padT + ih} className="baseline" />
+          {pins.map((p, n) => {
+            const i = list.findIndex((b) => p.date >= b.from && p.date <= b.to)
+            if (i < 0) return null
+            const x = padL + i * slot + slot / 2
+            return (
+              <g key={p.id} className="pin" onClick={() => onPin?.(p)} style={{ cursor: 'pointer' }}>
+                <title>{`📍 ${p.date.split('-').reverse().join('/')}: ${p.text}`}</title>
+                <line x1={x} x2={x} y1={padT + 8} y2={padT + ih} stroke="#DC2626" strokeDasharray="3 3" strokeWidth="1.5" />
+                <circle cx={x} cy={padT + 7} r="7" fill="#DC2626" />
+                <text x={x} y={padT + 10.5} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fff">{n + 1}</text>
+              </g>
+            )
+          })}
         </svg>
         {hb && (
           <div className="tip" style={{ left: Math.min(Math.max(padL + hover * slot + slot / 2, 90), w - 90) }}>

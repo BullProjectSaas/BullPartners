@@ -80,6 +80,10 @@ service cloud.firestore {
     match /charges/{id} {
       allow read, write: if admin();
     }
+    // Pines de cambio en las métricas: solo administradores.
+    match /pins/{id} {
+      allow read, write: if admin();
+    }
     match /meta/integration {
       allow read, write: if admin();
     }

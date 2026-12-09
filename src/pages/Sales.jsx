@@ -99,6 +99,8 @@ export default function SalesPage() {
   const [notFound, setNotFound] = useState(false)
   const [sellOpen, setSellOpen] = useState(false)
   const [range, setRange] = useState(() => presetRange('month'))
+  const [pinSel, setPinSel] = useState(null)
+  const clientPins = (view.pins || []).filter((p) => p.clientId === cid).sort((a, b) => a.date.localeCompare(b.date))
   const [sum, setSum] = useState(null)
   const [err, setErr] = useState('')
   const [filter, setFilter] = useState('all')
@@ -197,7 +199,11 @@ export default function SalesPage() {
         </div>
 
         <Card className="mb" title="Inversión y facturación">
-          {!sum ? <p className="muted sm">Cargando…</p> : <SalesChart daily={(sum.daily || []).filter((d) => isOn(d.campaign))} since={range.since} until={range.until} hasSpend={sum.hasSpend} />}
+          {!sum ? <p className="muted sm">Cargando…</p> : <SalesChart daily={(sum.daily || []).filter((d) => isOn(d.campaign))} since={range.since} until={range.until} hasSpend={sum.hasSpend}
+            pins={user.role === 'admin' ? clientPins.filter((p) => p.date >= range.since && p.date <= range.until) : []} onPin={setPinSel} />}
+          {user.role === 'admin' && sum && <PinsPanel client={client} pins={clientPins} daily={(sum.daily || []).filter((d) => isOn(d.campaign))} range={range} sel={pinSel} setSel={setPinSel}
+            fromPin={(p) => setRange({ preset: 'custom', since: p.date, until: ymd(new Date()) })}
+            aroundPin={(p) => { const d0 = new Date(p.date + 'T12:00:00'), n = Math.max(1, Math.round((new Date() - d0) / 86400000)); const a = new Date(d0); a.setDate(a.getDate() - n); setRange({ preset: 'custom', since: ymd(a), until: ymd(new Date()) }) }} />}
         </Card>
 
         <Card className="mb" title={<div className="tabs inline">
@@ -291,4 +297,66 @@ function presetRange(k) {
 function fmtRange(r) {
   const f = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })
   return `${f(r.since)} – ${f(r.until)}`
+}
+
+/* ---------- Pines de cambio (solo administradores) ----------
+   Marcan en la línea de tiempo cuándo se hizo un cambio, para comparar antes y después. */
+function PinsPanel({ client, pins, daily, range, sel, setSel, fromPin, aroundPin }) {
+  const { actions } = useStore()
+  const [adding, setAdding] = useState(false)
+  const [f, setF] = useState({ date: ymd(new Date()), text: '' })
+  const visible = pins.filter((p) => p.date >= range.since && p.date <= range.until)
+  const agg = (list) => list.reduce((a, d) => ({ spend: a.spend + (d.spend || 0), leads: a.leads + (d.leads || 0), sales: a.sales + (d.sales || 0), revenue: a.revenue + (d.revenue || 0) }), { spend: 0, leads: 0, sales: 0, revenue: 0 })
+  const cmp = sel && sel.date > range.since && sel.date <= range.until ? (() => {
+    const days = (a, b) => Math.max(1, Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000) + 1)
+    const before = agg(daily.filter((d) => d.date < sel.date)), after = agg(daily.filter((d) => d.date >= sel.date))
+    const nb = days(range.since, sel.date) - 1, na = days(sel.date, range.until)
+    return { before, after, nb, na }
+  })() : null
+  const row = (label, fn, fmt, goodUp) => {
+    const b = fn(cmp.before, cmp.nb), a = fn(cmp.after, cmp.na)
+    const ch = b && a != null ? (a - b) / b : null
+    const good = ch == null ? null : goodUp ? ch >= 0 : ch <= 0
+    return <tr key={label}><td className="l">{label}</td><td>{b == null ? '—' : fmt(b)}</td><td>{a == null ? '—' : fmt(a)}</td><td className={good == null ? 'muted' : good ? 'pos' : 'neg'}>{ch == null ? '—' : (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(Math.round(ch * 100)) + '%'}</td></tr>
+  }
+  const n0 = (v) => Math.round(v * 10) / 10
+  return (
+    <div className="pins mt">
+      <div className="row between gap-s wrap">
+        <b className="sm">📍 Cambios marcados <span className="muted">(solo lo ve el equipo administrador)</span></b>
+        {!adding && <button className="btn sm" onClick={() => setAdding(true)}>+ Marcar cambio</button>}
+      </div>
+      {adding && <form className="row gap-s wrap mt-s" onSubmit={(e) => { e.preventDefault(); if (!f.text.trim()) return; actions.addPin({ clientId: client.id, date: f.date, text: f.text.trim() }); setF({ date: ymd(new Date()), text: '' }); setAdding(false) }}>
+        <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} style={{ maxWidth: 160 }} />
+        <input className="grow" autoFocus placeholder="Qué cambiaste (ej.: nuevo anuncio de testimonio, subí presupuesto a $20.000/día)" value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} />
+        <button className="btn primary sm">Guardar</button><button type="button" className="btn ghost sm" onClick={() => setAdding(false)}>Cancelar</button>
+      </form>}
+      {pins.length > 0 && <div className="mt-s">
+        {pins.map((p) => { const n = visible.indexOf(p) + 1; return (
+          <div key={p.id} className={'pin-row' + (sel?.id === p.id ? ' on' : '')} onClick={() => setSel(sel?.id === p.id ? null : p)}>
+            <span className="pin-n" style={{ opacity: n ? 1 : 0.35 }}>{n || '·'}</span>
+            <small className="muted">{p.date.split('-').reverse().join('/')}</small>
+            <span className="grow">{p.text}</span>
+            <button className="link sm" onClick={(e) => { e.stopPropagation(); fromPin(p) }}>Ver desde acá</button>
+            <button className="link sm" onClick={(e) => { e.stopPropagation(); setSel(p); aroundPin(p) }}>Comparar</button>
+            <button className="link sm neg" onClick={(e) => { e.stopPropagation(); if (confirm('¿Borrar este pin?')) actions.deletePin(p.id) }}>✕</button>
+          </div>) })}
+      </div>}
+      {!pins.length && !adding && <p className="muted sm mt-s">Marcá cuándo hiciste un cambio (anuncios nuevos, presupuesto, público…) y vas a verlo como un pin rojo en el gráfico.</p>}
+      {sel && !cmp && <p className="muted sm mt-s">Para comparar, elegí un rango que incluya días antes y después del {sel.date.split('-').reverse().join('/')} (o tocá “Comparar”).</p>}
+      {cmp && <div className="mt-s ov-wrap">
+        <table className="ov">
+          <thead><tr><th className="l">Promedio por día</th><th>Antes ({cmp.nb} d)</th><th>Después ({cmp.na} d)</th><th>Cambio</th></tr></thead>
+          <tbody>
+            {row('Inversión', (x, n) => x.spend / n, fmtMoney, false)}
+            {row('Leads', (x, n) => x.leads / n, n0, true)}
+            {row('Costo por lead', (x) => (x.leads ? x.spend / x.leads : null), fmtMoney, false)}
+            {row('Ventas', (x, n) => x.sales / n, n0, true)}
+            {row('Facturación', (x, n) => x.revenue / n, fmtMoney, true)}
+            {row('ROAS', (x) => (x.spend ? x.revenue / x.spend : null), (v) => v.toFixed(1).replace('.', ',') + 'x', true)}
+          </tbody>
+        </table>
+      </div>}
+    </div>
+  )
 }

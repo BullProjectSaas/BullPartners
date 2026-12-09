@@ -220,7 +220,7 @@ export function monthSummary(db, client, mk) {
 
 /* ---------------- Contexto (Firebase) ---------------- */
 const Ctx = createContext(null)
-export const COLLECTIONS = ['clients', 'projects', 'tasks', 'deliverables', 'reports', 'files', 'comments', 'notifications', 'news', 'users', 'workflows', 'billing', 'charges']
+export const COLLECTIONS = ['clients', 'projects', 'tasks', 'deliverables', 'reports', 'files', 'comments', 'notifications', 'news', 'users', 'workflows', 'billing', 'charges', 'pins']
 export const OWNERS = ['leonellallanapersonal@gmail.com']
 const empty = () => Object.fromEntries(COLLECTIONS.map((k) => [k, []]))
 const clean = (o) => JSON.parse(JSON.stringify(o)) // quita undefined (Firestore no los acepta)
@@ -281,7 +281,7 @@ export function StoreProvider({ children }) {
     const C = (k) => collection(fs, k)
     let unsubs
     if (staff) {
-      const adminOnly = ['billing', 'charges']
+      const adminOnly = ['billing', 'charges', 'pins']
       unsubs = COLLECTIONS.filter((k) => k !== 'notifications' && (profile.role === 'admin' || !adminOnly.includes(k))).map((k) => sub(k, C(k)))
       unsubs.push(sub('notifications', query(C('notifications'), where('userId', '==', profile.id))))
     } else {
@@ -543,6 +543,17 @@ function buildActions(mutate, getUser, getDb) {
         if (ch.id) Object.assign(db.charges.find((x) => x.id === ch.id), ch)
         else { id = uid(); db.charges.push({ type: 'extra', payments: [], ...ch, id, createdAt: now() }) }
       })
+      return id
+    },
+    /* Pines de cambio en las métricas (solo administradores). */
+    addPin(p) { mutate((db) => { db.pins.push({ id: uid(), ...p, by: me(), at: now() }) }) },
+    deletePin(id) { mutate((db) => { db.pins = db.pins.filter((x) => x.id !== id) }) },
+    /* Pieza producida a partir de un guion/copy aprobado: hereda título, texto y cliente. */
+    produceFrom(scriptId, payload, send) {
+      const src = getDb().deliverables.find((x) => x.id === scriptId)
+      if (!src) return null
+      const id = this.saveDeliverable({ clientId: src.clientId, projectId: src.projectId, month: src.month, title: src.title, type: 'creatividad', scriptId }, payload, send)
+      mutate((db) => { const s = db.deliverables.find((x) => x.id === scriptId); if (s) s.producedId = id })
       return id
     },
     deleteCharge(id) { mutate((db) => { db.charges = db.charges.filter((c) => c.id !== id) }) },

@@ -30,6 +30,7 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
   const [showV, setShowV] = useState(null)
   const [reject, setReject] = useState(false)
   const [comment, setComment] = useState('')
+  const [produce, setProduce] = useState(false)
 
   if (id && !d) return <Modal title="Entregable no disponible" onClose={onClose}><p>No existe o no tenés acceso.</p></Modal>
 
@@ -49,6 +50,7 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
       payload = { mediaType: media.mime.startsWith('video') ? 'video' : 'image', url: 'file:' + fid, name: media.name }
     }
     if (!d && !payload) return alert(type === 'guion' ? 'Escribí el guion.' : 'Subí la imagen o pegá el link del video.')
+    if (!d && meta.scriptId) { const nid = actions.produceFrom(meta.scriptId, payload, send); onClose(); go(`#/deliverable/${nid}`); return }
     const newId = actions.saveDeliverable(d ? { id: d.id, ...meta } : { ...meta, projectId: project?.id }, payload, send)
     setEditing(false); setDraft(''); setMedia(null); setLink(''); setShowV(null)
     if (!d) { onClose(); go(`#/deliverable/${newId}`) }
@@ -59,14 +61,18 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
   /* ----- Formulario de creación / nueva versión (equipo) ----- */
   const form = (
     <div className="stack">
-      {!d && <div className="grid2">
+      {!d && meta.scriptId && (() => {
+        const src = view.deliverables.find((x) => x.id === meta.scriptId)
+        return <div className="callout"><b>🎬 Pieza para: {src?.title}</b><p className="muted sm">El título y el texto aprobado se toman del guion/copy. Solo subí la imagen o el video.</p>{src && <details className="mt-s"><summary className="sm">Ver texto aprobado</summary><div className="script mt-s">{src.versions[src.versions.length - 1]?.content}</div></details>}</div>
+      })()}
+      {!d && !meta.scriptId && <div className="grid2">
         <Field label="Cliente"><select value={meta.clientId} onChange={(e) => setMeta({ ...meta, clientId: e.target.value })}>{view.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         <Field label="Tipo"><select value={meta.type} onChange={(e) => setMeta({ ...meta, type: e.target.value })}><option value="guion">Guion</option><option value="creatividad">Creatividad (imagen/video)</option></select></Field>
       </div>}
-      <div className="grid2">
+      {!meta.scriptId && <div className="grid2">
         <Field label="Título"><input value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} placeholder={type === 'guion' ? 'Guion #1 — Hook de dolor' : 'Anuncio #1 — Video testimonio'} /></Field>
         <Field label="Mes de producción"><select value={meta.month} onChange={(e) => setMeta({ ...meta, month: e.target.value })}>{[-2, -1, 0, 1, 2].map((n) => { const m = addMonths(monthKey(), n); return <option key={m} value={m}>{monthLabel(m)}</option> })}</select></Field>
-      </div>
+      </div>}
       {type === 'guion'
         ? <Field label={d ? `Versión ${d.versions.length + 1}` : 'Guion'}><textarea rows={10} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={'HOOK: …\n\nDESARROLLO: …\n\nCTA: …'} /></Field>
         : <Field label={d ? `Nueva versión (${d.versions.length + 1})` : 'Pieza'} hint="Imágenes: se comprimen solas. Videos: subilos a Google Drive (compartido con link) y pegá el link abajo.">
@@ -86,9 +92,10 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
     <button className="btn primary" onClick={() => submit(true)}>Enviar a aprobación</button>
   </> : null
 
-  if (!d) return <Modal title="Nuevo entregable" onClose={onClose} wide footer={footer}>{form}</Modal>
+  if (!d) return <Modal title={meta.scriptId ? 'Subir pieza producida' : 'Nuevo entregable'} onClose={onClose} wide footer={footer}>{form}</Modal>
 
   const client = view.clients.find((c) => c.id === d.clientId)
+  if (produce) return <DeliverableModal defaults={{ scriptId: d.id, type: 'creatividad', title: d.title, clientId: d.clientId, month: d.month }} onClose={() => setProduce(false)} />
   return (
     <Modal title={d.title} onClose={onClose} wide footer={footer}>
       <div className="row gap wrap mb">
@@ -102,6 +109,15 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
       {editing ? form : <>
         {showV && <div className="callout">Estás viendo la versión {showV}. <button className="link" onClick={() => setShowV(null)}>Ver la última</button></div>}
         <Media v={shown} />
+        {d.scriptId && (() => {
+          const src = view.deliverables.find((x) => x.id === d.scriptId)
+          const txt = src?.versions[src.versions.length - 1]?.content
+          return txt ? <div className="mt"><h4>📝 Texto / guion aprobado</h4><div className="script">{txt}</div></div> : null
+        })()}
+        {staff && d.producedId && (() => {
+          const p = view.deliverables.find((x) => x.id === d.producedId)
+          return p ? <div className="callout mt">🎬 Ya tiene pieza producida: <button className="link" onClick={() => go(`#/deliverable/${p.id}`)}>{p.title}</button> <DelivBadge status={p.status} /></div> : null
+        })()}
 
         {/* Acciones del cliente */}
         {!staff && d.status === 'aprobacion' && !reject && (
@@ -134,6 +150,7 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
             <button className="btn" onClick={startEdit}>{type === 'guion' ? '✏️ Nueva versión' : '⬆️ Subir nueva versión'}</button>
             {(d.status === 'borrador' || d.status === 'cambios') && <button className="btn primary" onClick={() => actions.saveDeliverable({ id: d.id }, null, true)}>Enviar a aprobación</button>}
             {['borrador', 'cambios', 'aprobacion'].includes(d.status) && <button className="btn success" onClick={() => { if (confirm('¿Aprobar este entregable en nombre del cliente? Queda registrado en el historial.')) { actions.decide(d.id, true, 'Aprobado por el equipo (corrección enviada por el cliente)'); onClose() } }}>✓ Aprobar nosotros</button>}
+            {d.status === 'aprobado' && type === 'guion' && !view.deliverables.some((x) => x.id === d.producedId) && <button className="btn primary" onClick={() => setProduce(true)}>🎬 Subir pieza producida</button>}
             {d.status === 'aprobado' && <button className="btn" onClick={() => { if (confirm('¿Volver esta pieza a "por aprobar"? El cliente va a tener que aprobarla de nuevo.')) actions.reopenDeliverable(d.id) }}>↩ Volver a "por aprobar"</button>}
             <span className="grow" />
             <button className="btn danger ghost" onClick={() => { if (confirm('¿Eliminar entregable?')) { actions.deleteDeliverable(d.id); onClose() } }}>Eliminar</button>

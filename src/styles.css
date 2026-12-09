@@ -463,3 +463,9 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .side-toggle span:first-child { width: 10px; }
 .side-toggle .muted { margin-left: auto; font-weight: 500; }
 .nav-svg { opacity: 1 !important; }
+
+/* Pines de cambio */
+.pin-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 7px; cursor: pointer; }
+.pin-row:hover, .pin-row.on { background: var(--soft); }
+.pin-n { width: 20px; height: 20px; border-radius: 50%; background: #DC2626; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
+.pos { color: #16A34A; }
