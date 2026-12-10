@@ -469,3 +469,6 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .pin-row:hover, .pin-row.on { background: var(--soft); }
 .pin-n { width: 20px; height: 20px; border-radius: 50%; background: #DC2626; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
 .pos { color: #16A34A; }
+
+.ads-link { margin-left: 8px; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: #1877F214; color: #1877F2; border: 1px solid #1877F233; white-space: nowrap; }
+.ads-link:hover { background: #1877F2; color: #fff; }

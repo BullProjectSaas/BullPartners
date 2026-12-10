@@ -207,7 +207,9 @@ function MetricsOverview() {
                 const warn = camps?.active && t && (t.spend || 0) > 0 && t.leads === 0
                 return (
                   <tr key={c.id} onClick={() => go(`#/sales?client=${c.id}`)}>
-                    <td><div className="cli"><span className="logo-c xs2">{c.name[0]}</span><b>{c.name}</b></div></td>
+                    <td><div className="cli"><span className="logo-c xs2">{c.name[0]}</span><b>{c.name}</b>
+                      {(c.adAccountId || c.pendingConn?.account) && <a className="ads-link" href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${String(c.adAccountId || c.pendingConn.account).replace(/^act_/, '')}`} target="_blank" rel="noopener noreferrer" title="Abrir su Administrador de anuncios" onClick={(e) => e.stopPropagation()}>Ads ↗</a>}
+                    </div></td>
                     <td className="l">
                       {d.none ? <span className="pill blue"><i />Pre-lanzamiento</span>
                         : !camps ? <span className="muted sm">…</span>
