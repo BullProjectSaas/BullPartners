@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { doc, updateDoc } from 'firebase/firestore'
 import { fs } from '../firebase.js'
-import { useStore, sheetApi, fmtMoney, getIntegration, adminApi } from '../store.jsx'
+import { getPendingSecret, deletePendingSecret, useStore, sheetApi, fmtMoney, getIntegration, adminApi } from '../store.jsx'
 import { computeSummary } from '../salesMath.js'
 import { Empty, go } from '../ui.jsx'
 import ProgressView from './Progress.jsx'
@@ -123,10 +123,23 @@ function refreshMetrics(c, rk, force) {
   return job
 }
 /* Al abrir la app se calienta en segundo plano la vista por defecto (últimos 7 días). */
+const retried = new Set()
 export function usePrewarmMetrics() {
   const { view, user } = useStore()
   useEffect(() => {
     if (user?.role !== 'admin') return
+    // Clientes con planilla cargada pero todavía sin preparar: se intenta conectar solos (una vez por sesión).
+    for (const c of view.clients) {
+      const pc = c.pendingConn
+      if (!pc?.sheet || c.salesUrl || retried.has(c.id)) continue
+      retried.add(c.id)
+      getIntegration().then(async (integ) => {
+        const sec = await getPendingSecret(c.salesKey).catch(() => null)
+        await adminApi(integ, { action: 'register', client: c.salesKey, sheet: pc.sheet, sheetName: pc.sheetName || 'Leads', pixel: pc.pixel || '', capi: sec?.capi || '', account: pc.account || '', currency: pc.currency || '' })
+        await updateDoc(doc(fs, 'clients', c.id), { salesUrl: integ.url, pendingConn: null, adAccountId: pc.account || c.adAccountId || null })
+        if (sec?.capi) deletePendingSecret(c.salesKey).catch(() => {})
+      }).catch(() => {})
+    }
     const t = setTimeout(() => view.clients.filter((c) => c.status !== 'finalizado').forEach((c) => refreshMetrics(c, '7')?.catch(() => {})), 1500)
     return () => clearTimeout(t)
   }, [view.clients.length, user?.role]) // eslint-disable-line

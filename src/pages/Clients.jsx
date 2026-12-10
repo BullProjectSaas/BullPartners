@@ -22,7 +22,7 @@ function SalesConnection({ f, setF, conn, setConn }) {
         else {
           const pc = f.pendingConn || {}
           const sec = await getPendingSecret(f.salesKey).catch(() => null)
-          setConn((p) => ({ ...p, pixel: pc.pixel || '', account: pc.account || '', currency: pc.currency || '', sheetName: pc.sheetName || 'Leads', hasCapi: !!sec?.capi }))
+          setConn((p) => ({ ...p, sheet: pc.sheet || '', pixel: pc.pixel || '', account: pc.account || '', currency: pc.currency || '', sheetName: pc.sheetName || 'Leads', hasCapi: !!sec?.capi }))
         }
       } catch (e) { setErr(e.message) }
       setLoaded(true)
@@ -78,12 +78,25 @@ export function ClientModal({ client, onClose }) {
         } else {
           const integ = await getIntegration()
           const sec = conn.capi.trim() ? null : await getPendingSecret(f.salesKey).catch(() => null)
-          const r = await adminApi(integ, { action: 'register', client: f.salesKey, sheet: conn.sheet, sheetName: conn.sheetName, pixel: conn.pixel, capi: conn.capi.trim() || sec?.capi || '', account: conn.account, currency: conn.currency })
+          let r
+          try {
+            r = await adminApi(integ, { action: 'register', client: f.salesKey, sheet: conn.sheet, sheetName: conn.sheetName, pixel: conn.pixel, capi: conn.capi.trim() || sec?.capi || '', account: conn.account, currency: conn.currency })
+          } catch (e) {
+            // La planilla todavía no está lista (sin hoja o sin columna Ref): se guarda igual y se conecta sola después.
+            if (!/no tiene una (columna|hoja)/i.test(e.message)) throw e
+            if (conn.capi.trim()) await savePendingSecret(f.salesKey, { capi: conn.capi.trim() })
+            f.pendingConn = { sheet: conn.sheet.trim(), pixel: conn.pixel.trim(), account: conn.account, currency: conn.currency, sheetName: conn.sheetName }
+            f.adAccountId = conn.account || null
+            alert('Guardado. ' + e.message + '\n\nApenas la planilla tenga la columna "Ref", MetaFlash la conecta sola (no hace falta volver a cargarla).')
+            r = null
+          }
+          if (r) {
           f.salesUrl = integ.url
           f.adAccountId = conn.account || null
           f.pendingConn = null
           if (sec?.capi) await deletePendingSecret(f.salesKey).catch(() => {})
           if (r.warnings?.length) alert(r.warnings.join('\n'))
+          }
         }
       } catch (e) { setBusy(false); return alert('No se pudo guardar la conexión: ' + e.message) }
     }
