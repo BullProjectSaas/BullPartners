@@ -472,3 +472,11 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 
 .ads-link { margin-left: 8px; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: #1877F214; color: #1877F2; border: 1px solid #1877F233; white-space: nowrap; }
 .ads-link:hover { background: #1877F2; color: #fff; }
+
+/* Inicio del dueño */
+.kpi.click { cursor: pointer; transition: border-color .15s; }
+.kpi.click:hover { border-color: var(--accent); }
+.att-row { display: flex; align-items: center; gap: 10px; padding: 9px 6px; border-top: 1px solid var(--line); color: var(--text); font-size: 13.5px; }
+.att-row:first-of-type { border-top: 0; }
+.att-row:hover { background: var(--soft); }
+.att-i { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; font-size: 14px; }

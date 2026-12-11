@@ -4,8 +4,7 @@ import { fs } from '../firebase.js'
 import { getPendingSecret, deletePendingSecret, useStore, sheetApi, fmtMoney, getIntegration, adminApi } from '../store.jsx'
 import { computeSummary } from '../salesMath.js'
 import { Empty, go } from '../ui.jsx'
-import ProgressView from './Progress.jsx'
-import { AdminHome } from './Home.jsx'
+import { TaskRow } from './Tasks.jsx'
 const greet = () => { const h = new Date().getHours(); return h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches' }
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -81,18 +80,87 @@ function Trend({ days }) {
   )
 }
 
+/* ---------- Inicio del dueño: solo lo importante ---------- */
+const paidOf = (c) => (c.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0)
+const todayStr = () => ymd(new Date())
+const daysAgo = (d) => Math.round((new Date(todayStr() + 'T12:00:00') - new Date(d + 'T12:00:00')) / 86400000)
+function cplChange(days) {
+  const pts = (days || []).filter((d) => d.cpl != null)
+  if (pts.length < 4) return null
+  const n = Math.max(1, Math.floor(pts.length / 3)), avg = (a) => a.reduce((s, d) => s + d.cpl, 0) / a.length
+  const first = avg(pts.slice(0, n)), last = avg(pts.slice(-n))
+  return first ? (last - first) / first : null
+}
+
 export default function OverviewPage() {
-  const { user } = useStore()
+  const { view, user } = useStore()
   usePrewarmMetrics()
-  const [view, setView] = useState(() => { try { return localStorage.getItem('mf:ovtab2') || 'progress' } catch { return 'progress' } })
-  const pick = (v) => { setView(v); try { localStorage.setItem('mf:ovtab2', v) } catch { /* noop */ } }
+  const admin = user.role === 'admin'
+  const clients = view.clients.filter((c) => c.status !== 'finalizado')
+  const t0 = todayStr()
+  const mk = t0.slice(0, 7)
+
+  // Finanzas del mes (solo administradores)
+  const charges = view.charges || []
+  const recurring = (view.billing || []).filter((b) => Number(b.amount) > 0 && clients.some((c) => c.id === b.clientId && c.status === 'activo')).reduce((s, b) => s + Number(b.amount), 0)
+  const collected = charges.flatMap((c) => c.payments || []).filter((p) => (p.date || '').startsWith(mk)).reduce((s, p) => s + Number(p.amount), 0)
+  const lateCharges = charges.filter((c) => c.due < t0 && c.amount - paidOf(c) > 0)
+  const lateAmount = lateCharges.reduce((s, c) => s + c.amount - paidOf(c), 0)
+
+  // Anuncios: últimos 7 días, de lo ya precargado
+  const snaps = clients.map((c) => ({ c, m: c.metrics?.['7'] })).filter((x) => x.m?.total)
+  const A = snaps.reduce((a, { m }) => ({ spend: a.spend + (m.total.spend || 0), leads: a.leads + (m.total.leads || 0), sales: a.sales + (m.total.sales || 0), revenue: a.revenue + (m.total.revenue || 0) }), { spend: 0, leads: 0, sales: 0, revenue: 0 })
+  const running = clients.filter((c) => c.adsStatus === 'running').length
+
+  // Qué requiere atención hoy
+  const clientIds = new Set(view.users.filter((u) => u.role === 'client').map((u) => u.id))
+  const cname = (id) => view.clients.find((c) => c.id === id)?.name || '—'
+  const items = []
+  if (admin) for (const ch of lateCharges.sort((a, b) => a.due.localeCompare(b.due))) items.push({ w: 100 + daysAgo(ch.due), icon: '💸', color: '#DC2626', text: <><b>{cname(ch.clientId)}</b> debe {fmtMoney(ch.amount - paidOf(ch))} · vencido hace {daysAgo(ch.due)} días</>, go: '#/finance' })
+  for (const d of view.deliverables.filter((x) => x.status === 'cambios')) items.push({ w: 80, icon: '✏️', color: '#D97706', text: <><b>{cname(d.clientId)}</b> pidió cambios en “{d.title}”</>, go: `#/deliverable/${d.id}` })
+  const lateByClient = {}
+  for (const t of view.tasks) if (t.status !== 'completada' && !t.locked && t.due && t.due < t0) (lateByClient[t.clientId] ||= []).push(t)
+  for (const [cid, list] of Object.entries(lateByClient)) items.push({ w: 60 + list.length, icon: '⏰', color: '#DC2626', text: <><b>{cname(cid)}</b>: {list.length} tarea{list.length > 1 ? 's' : ''} vencida{list.length > 1 ? 's' : ''}</>, go: `#/clients/${cid}` })
+  for (const { c, m } of snaps) {
+    const ch = cplChange(m.days)
+    if (ch != null && ch > 0.3) items.push({ w: 50 + ch * 10, icon: '📈', color: '#D97706', text: <><b>{c.name}</b>: el costo por lead subió {Math.round(ch * 100)}% en la semana</>, go: `#/sales?client=${c.id}` })
+  }
+  for (const c of clients.filter((x) => x.adsStatus === 'paused' && x.status === 'activo')) items.push({ w: 40, icon: '⏸', color: '#D97706', text: <><b>{c.name}</b> tiene la campaña pausada</>, go: `#/clients/${c.id}` })
+  const since3 = new Date(Date.now() - 3 * 86400000).toISOString()
+  const msgs = view.comments.filter((m) => clientIds.has(m.by) && m.at > since3 && !/^(✅|✏️)/.test(m.text || '')).sort((a, b) => b.at.localeCompare(a.at))
+  const seen = new Set()
+  for (const m of msgs) { if (seen.has(m.clientId)) continue; seen.add(m.clientId); items.push({ w: 30, icon: '💬', color: '#2563EB', text: <><b>{cname(m.clientId)}</b>: “{m.text.slice(0, 70)}{m.text.length > 70 ? '…' : ''}”</>, go: `#/${m.targetType}/${m.targetId}` }) }
+  items.sort((a, b) => b.w - a.w)
+
+  const mine = view.tasks.filter((t) => t.assigneeId === user.id && t.status !== 'completada' && !t.locked && t.due && t.due <= t0).sort((a, b) => a.due.localeCompare(b.due))
+  const waiting = view.deliverables.filter((d) => d.status === 'aprobacion').length
+
   return (
     <div>
-      <div className="page-h">
-        <div><h1>{greet()}, {user.name.split(' ')[0]}</h1><p className="muted">{view === 'metrics' ? 'Todas las cuentas de un vistazo. Tocá un cliente para ver su detalle.' : view === 'day' ? 'Tus tareas, aprobaciones y cambios pendientes.' : 'Dónde prestar atención hoy, cliente por cliente.'}</p></div>
-        <div className="seg">{[['progress', 'Estado de clientes'], ['metrics', 'Métricas'], ['day', 'Mi día']].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => pick(k)}>{l}</button>)}</div>
+      <div className="page-h"><div><h1>{greet()}, {user.name.split(' ')[0]}</h1><p className="muted">Lo importante de hoy, en una mirada.</p></div></div>
+
+      <div className="kpis mb">
+        {admin && <div className="kpi click" onClick={() => go('#/finance')}><span>Ingreso mensual (abonos)</span><b>{fmtMoney(recurring)}</b><small className="muted">cobrado este mes: {fmtMoney(collected)}</small></div>}
+        {admin && <div className="kpi click" onClick={() => go('#/finance')}><span>Vencido sin cobrar</span><b className={lateAmount ? 'neg' : ''}>{fmtMoney(lateAmount)}</b><small className="muted">{lateCharges.length ? `${lateCharges.length} cobro${lateCharges.length > 1 ? 's' : ''}` : 'todo al día 👌'}</small></div>}
+        <div className="kpi click" onClick={() => go('#/clients')}><span>Clientes activos</span><b>{clients.filter((c) => c.status === 'activo').length}</b><small className="muted">{running} con anuncios circulando</small></div>
+        <div className="kpi click" onClick={() => go('#/clients?tab=metrics')}><span>Inversión · 7 días</span><b>{fmtMoney(A.spend)}</b><small className="muted">{A.leads} leads · {A.leads ? fmtMoney(A.spend / A.leads) : '—'} c/u</small></div>
+        <div className="kpi click" onClick={() => go('#/clients?tab=metrics')}><span>Ventas · 7 días</span><b>{A.sales}</b><small className="muted">{fmtMoney(A.revenue)} · ROAS {A.spend ? (A.revenue / A.spend).toFixed(1).replace('.', ',') + 'x' : '—'}</small></div>
       </div>
-      {view === 'metrics' ? <MetricsOverview /> : view === 'day' ? <AdminHome embedded /> : <ProgressView />}
+
+      <div className="grid2">
+        <div className="card">
+          <div className="row between mb"><h3 style={{ margin: 0 }}>Requiere tu atención</h3><small className="muted">{items.length || ''}</small></div>
+          {items.length ? items.slice(0, 10).map((it, i) => (
+            <a key={i} href={it.go} className="att-row"><span className="att-i" style={{ background: it.color + '14', color: it.color }}>{it.icon}</span><span className="grow">{it.text}</span><span className="muted">›</span></a>
+          )) : <p className="muted">Nada urgente. Todo en orden 👌</p>}
+          {items.length > 10 && <p className="muted sm mt-s">y {items.length - 10} más.</p>}
+        </div>
+        <div className="card">
+          <div className="row between mb"><h3 style={{ margin: 0 }}>Tus tareas de hoy</h3><a className="link sm" href="#/tasks">Ver todas</a></div>
+          {mine.length ? mine.slice(0, 8).map((t) => <TaskRow key={t.id} t={t} />) : <p className="muted">No tenés tareas para hoy.</p>}
+          {waiting > 0 && <a href="#/approvals" className="att-row mt"><span className="att-i" style={{ background: '#7C3AED14', color: '#7C3AED' }}>🖼</span><span className="grow">{waiting} pieza{waiting > 1 ? 's' : ''} esperando aprobación del cliente</span><span className="muted">›</span></a>}
+        </div>
+      </div>
     </div>
   )
 }
@@ -146,7 +214,7 @@ export function usePrewarmMetrics() {
 }
 const agoTxt = (iso) => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h` }
 
-function MetricsOverview() {
+export function MetricsOverview() {
   const { view } = useStore()
   const [rk, setRk] = useState('7')
   const [live, setLive] = useState({}) // resultados recién calculados en esta pestaña

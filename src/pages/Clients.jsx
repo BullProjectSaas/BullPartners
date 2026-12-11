@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useStore, sendReset, getIntegration, adminApi, getPendingSecret, savePendingSecret, deletePendingSecret, monthKey, monthLabel, addMonths, monthSummary, projectProgress, PROJECT_STATUS } from '../store.jsx'
-import { Modal, Field, Card, Progress, Badge, Empty, Avatar, Tabs, Stat, UserSelect, go, fmtDate, fmtDateTime } from '../ui.jsx'
+import { Modal, Field, Card, Progress, Badge, Empty, Avatar, Tabs, Stat, UserSelect, go, fmtDate, fmtDateTime, useRoute } from '../ui.jsx'
 import TasksPage, { TaskRow } from './Tasks.jsx'
 import { ClientFlows, WorkflowPicker } from './Workflows.jsx'
 import { AdsBadge } from '../adsStatus.jsx'
+import ClientsStatus from './Progress.jsx'
+import { MetricsOverview } from './Overview.jsx'
 import ApprovalsPage, { DelivCard } from './Deliverables.jsx'
 import ReportsPage from './Reports.jsx'
 import FilesPage from './Files.jsx'
@@ -254,11 +256,21 @@ export function ClientDetail({ id }) {
 export default function ClientsPage() {
   const { view, user } = useStore()
   const [creating, setCreating] = useState(false)
+  const { query } = useRoute()
+  const [tab, setTab] = useState(() => { const q = query.get('tab'); if (q) return q; try { return localStorage.getItem('mf:cltab') || 'status' } catch { return 'status' } })
+  const pick = (t) => { setTab(t); try { localStorage.setItem('mf:cltab', t) } catch { /* noop */ } }
+  const qTab = query.get('tab')
+  useEffect(() => { if (qTab) setTab(qTab) }, [qTab])
   return (
     <div>
-      <div className="page-h"><div><h1>Clientes</h1><p className="muted">{view.clients.length} clientes MetaFlash</p></div>
-        {user.role === 'admin' && <button className="btn primary" onClick={() => setCreating(true)}>+ Nuevo cliente</button>}</div>
-      <div className="cgrid">
+      <div className="page-h"><div><h1>Clientes</h1><p className="muted">{tab === 'metrics' ? 'Todas las cuentas de un vistazo. Tocá un cliente para ver su detalle.' : tab === 'status' ? 'Dónde prestar atención, cliente por cliente.' : `${view.clients.length} clientes MetaFlash`}</p></div>
+        <div className="row gap-s">
+          <div className="seg">{[['status', 'Estado'], ['metrics', 'Métricas'], ['cards', 'Fichas']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => pick(k)}>{l}</button>)}</div>
+          {user.role === 'admin' && <button className="btn primary" onClick={() => setCreating(true)}>+ Nuevo cliente</button>}
+        </div></div>
+      {tab === 'status' && <ClientsStatus />}
+      {tab === 'metrics' && <MetricsOverview />}
+      {tab === 'cards' && <div className="cgrid">
         {view.clients.map((c) => {
           const s = monthSummary(view, c, monthKey())
           const pending = view.deliverables.filter((d) => d.clientId === c.id && d.status === 'aprobacion').length
@@ -279,7 +291,7 @@ export default function ClientsPage() {
             </button>
           )
         })}
-      </div>
+      </div>}
       {!view.clients.length && <Empty title="Todavía no hay clientes" action={user.role === 'admin' && <button className="btn primary" onClick={() => setCreating(true)}>Crear el primero</button>} />}
       {creating && <ClientModal onClose={() => setCreating(false)} />}
     </div>
