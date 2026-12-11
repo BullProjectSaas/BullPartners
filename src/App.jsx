@@ -1,4 +1,4 @@
-import { useState, Component } from 'react'
+import { useState, useEffect, Component } from 'react'
 import { useStore, sendReset } from './store.jsx'
 import { useRoute, go, Avatar, ThemeToggle } from './ui.jsx'
 import { ClientHome, NotificationsPage } from './pages/Home.jsx'
@@ -88,13 +88,32 @@ function SettingsPage() {
 const MODAL_BG = { task: 'tasks', deliverable: 'approvals', report: 'reports' }
 let lastBg = null // última página (no modal) visitada
 
+/* Si la carga se traba (caché del navegador dañada, pestañas viejas abiertas), ofrece repararla. */
+function Loading() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t) }, [])
+  const repair = async () => {
+    try {
+      const dbs = (await indexedDB.databases?.()) || []
+      await Promise.all(dbs.filter((d) => d.name?.startsWith('firestore/')).map((d) => new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r })))
+      Object.keys(localStorage).filter((k) => k.startsWith('mf:c:')).forEach((k) => localStorage.removeItem(k))
+    } catch { /* noop */ }
+    location.reload()
+  }
+  return <div className="login"><div style={{ textAlign: 'center' }}>
+    <p className="muted">Cargando…</p>
+    {slow && <div className="mt"><p className="muted sm">Está tardando más de lo normal. Cerrá otras pestañas de MetaFlash y probá:</p>
+      <div className="row gap-s mt-s" style={{ justifyContent: 'center' }}><button className="btn" onClick={() => location.reload()}>Reintentar</button><button className="btn primary" onClick={repair}>Reparar y recargar</button></div></div>}
+  </div></div>
+}
+
 export default function App() {
   const { user, view, logout, loading, noProfile, authUser, profileError } = useStore()
   const { parts } = useRoute()
   const [menu, setMenu] = useState(false)
   const [q, setQ] = useState('')
   const [showClients, setShowClients] = useState(false)
-  if (loading) return <div className="login"><p className="muted">Cargando…</p></div>
+  if (loading) return <Loading />
   if (noProfile) return <div className="login"><div className="login-card"><h2>Tu cuenta no tiene acceso</h2><p className="muted">Pedile a Bull Partners que te habilite.</p><p className="muted sm mt-s">Cuenta: {authUser?.email}<br />ID: {authUser?.uid}{profileError && <><br />Error: {profileError}</>}</p><button className="btn mt" onClick={logout}>Salir</button></div></div>
   if (!user) return <Login />
 
