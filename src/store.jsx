@@ -755,19 +755,18 @@ function buildActions(mutate, getUser, getDb) {
     toggleFileShared(id) { mutate((db) => { const f = db.files.find((x) => x.id === id); f.shared = !f.shared }) },
     deleteFile(id) { mutate((db) => { db.files = db.files.filter((f) => f.id !== id) }) },
     /* Comentarios */
-    addComment(targetType, targetId, clientId, text, internal) {
+    addComment(targetType, targetId, clientId, text, internal, mentions = []) {
       mutate((db) => {
-        db.comments.push({ id: uid(), targetType, targetId, clientId, text, by: me(), at: now(), internal: !!internal })
+        db.comments.push({ id: uid(), targetType, targetId, clientId, text, by: me(), at: now(), internal: !!internal, ...(mentions.length ? { mentions } : {}) })
         const u = getUser()
         const target = targetType === 'task' ? db.tasks.find((t) => t.id === targetId) : db.deliverables.find((d) => d.id === targetId)
         const link = `#/${targetType}/${targetId}`
         const recipients = u.role === 'client'
           ? [...staffFor(db, clientId), target?.assigneeId]
           : [target?.assigneeId, ...(internal ? [] : clientUsers(db, clientId)), ...staffFor(db, clientId)]
-        notify(db, recipients.filter((r) => {
-          const ru = db.users.find((x) => x.id === r)
-          return ru && !(internal && ru.role === 'client')
-        }), `${u.name} comentó en "${target?.title}"`, link)
+        const ok = (r) => { const ru = db.users.find((x) => x.id === r); return ru && !(internal && ru.role === 'client') }
+        notify(db, mentions.filter(ok), `${u.name} te mencionó en "${target?.title}"`, link)
+        notify(db, recipients.filter((r) => ok(r) && !mentions.includes(r)), `${u.name} comentó en "${target?.title}"`, link)
       })
     },
     /* Novedades */

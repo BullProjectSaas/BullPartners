@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore, TASK_STATUS, PRIORITY, DELIV_STATUS } from './store.jsx'
 
 /* -------- Router hash mínimo (compatible con GitHub Pages) -------- */
@@ -182,13 +182,42 @@ export function Comments({ targetType, targetId, clientId }) {
   const { view, user, actions } = useStore()
   const [text, setText] = useState('')
   const [internal, setInternal] = useState(false)
+  const [mentions, setMentions] = useState([])
+  const [q, setQ] = useState(null) // texto después de "@" mientras se escribe
+  const [hi, setHi] = useState(0)
+  const ta = useRef(null)
   const list = view.comments.filter((c) => c.targetType === targetType && c.targetId === targetId)
   const staff = user.role !== 'client'
+  // A quién se puede arrobar: el equipo y, si no es interno, el cliente de esta ficha.
+  const people = view.users.filter((u) => u.id !== user.id && (u.role !== 'client' || (!internal && u.clientId === clientId)))
+  const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const matches = q == null ? [] : people.filter((u) => norm(u.name).includes(norm(q))).slice(0, 6)
+  const onChange = (e) => {
+    const v = e.target.value
+    setText(v)
+    const m = v.slice(0, e.target.selectionStart).match(/(^|\s)@([^\s@]*)$/)
+    setQ(m ? m[2] : null); setHi(0)
+  }
+  const pick = (u) => {
+    const el = ta.current, pos = el.selectionStart
+    const before = text.slice(0, pos).replace(/@([^\s@]*)$/, '@' + u.name + ' ')
+    const next = before + text.slice(pos)
+    setText(next); setQ(null)
+    setMentions((m) => [...new Set([...m, u.id])])
+    setTimeout(() => { el.focus(); el.setSelectionRange(before.length, before.length) }, 0)
+  }
   const send = (e) => {
     e.preventDefault()
     if (!text.trim()) return
-    actions.addComment(targetType, targetId, clientId, text.trim(), staff && internal)
-    setText('')
+    const ids = mentions.filter((id) => { const u = view.users.find((x) => x.id === id); return u && text.includes('@' + u.name) })
+    actions.addComment(targetType, targetId, clientId, text.trim(), staff && internal, ids)
+    setText(''); setMentions([]); setQ(null)
+  }
+  const render = (t) => {
+    const names = people.concat(view.users).map((u) => u.name).filter(Boolean).sort((a, b) => b.length - a.length)
+    if (!names.length) return t
+    const re = new RegExp('(@(?:' + names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + '))', 'g')
+    return t.split(re).map((part, i) => (i % 2 ? <span key={i} className="mention">{part}</span> : part))
   }
   return (
     <div className="comments">
@@ -200,14 +229,29 @@ export function Comments({ targetType, targetId, clientId }) {
             <Avatar user={u} size={28} />
             <div>
               <div className="comment-h"><b>{u?.name || 'Usuario'}</b><small>{fmtDateTime(c.at)}</small>{c.internal && <Badge color="#7C3AED">Interno</Badge>}</div>
-              <p>{c.text}</p>
+              <p>{render(c.text)}</p>
             </div>
           </div>
         )
       })}
       <form onSubmit={send} className="comment-form">
-        <textarea rows={2} placeholder="Escribí un comentario…" value={text} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(e) }} />
+        <div style={{ position: 'relative' }}>
+          <textarea ref={ta} rows={2} placeholder="Escribí un comentario… (usá @ para mencionar a alguien)" value={text} onChange={onChange}
+            onKeyDown={(e) => {
+              if (matches.length) {
+                if (e.key === 'ArrowDown') { e.preventDefault(); setHi((hi + 1) % matches.length); return }
+                if (e.key === 'ArrowUp') { e.preventDefault(); setHi((hi - 1 + matches.length) % matches.length); return }
+                if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(matches[hi]); return }
+                if (e.key === 'Escape') { setQ(null); return }
+              }
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(e)
+            }} />
+          {matches.length > 0 && <div className="mention-menu">
+            {matches.map((u, i) => <button type="button" key={u.id} className={i === hi ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); pick(u) }}>
+              <Avatar user={u} size={22} /><span>{u.name}</span><small className="muted">{u.role === 'client' ? 'cliente' : u.role === 'admin' ? 'admin' : 'equipo'}</small>
+            </button>)}
+          </div>}
+        </div>
         <div className="row between">
           {staff ? <label className="check"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Solo equipo interno</label> : <span />}
           <button className="btn primary sm" disabled={!text.trim()}>Comentar</button>
