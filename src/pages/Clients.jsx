@@ -60,6 +60,16 @@ function SalesConnection({ f, setF, conn, setConn }) {
   )
 }
 
+export function joinedDate(c) { return c.joinedAt || (c.createdAt ? new Date(c.createdAt).toISOString().slice(0, 10) : null) }
+export function sinceLabel(c) {
+  const d = joinedDate(c)
+  if (!d) return 'Sin fecha de ingreso'
+  const dt = new Date(d + 'T12:00:00'), n = new Date()
+  const m = (n.getFullYear() - dt.getFullYear()) * 12 + n.getMonth() - dt.getMonth() - (n.getDate() < dt.getDate() ? 1 : 0)
+  const age = m < 1 ? 'este mes' : m < 12 ? `${m} ${m === 1 ? 'mes' : 'meses'}` : `${Math.floor(m / 12)} año${m >= 24 ? 's' : ''}${m % 12 ? ` y ${m % 12} m` : ''}`
+  return `Cliente desde ${dt.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })} (${age})`
+}
+
 export function ClientModal({ client, onClose }) {
   const { actions, view } = useStore()
   const login = client && view.users.find((u) => u.role === 'client' && u.clientId === client.id)
@@ -116,6 +126,7 @@ export function ClientModal({ client, onClose }) {
       <Field label="Nombre de la empresa"><input autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
       <div className="grid2">
         <Field label="Contacto"><input value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} /></Field>
+        <Field label="Fecha de ingreso a Bull Partners" hint="Cuándo empezó a trabajar con nosotros"><input type="date" value={f.joinedAt || (f.createdAt ? new Date(f.createdAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10))} onChange={(e) => setF({ ...f, joinedAt: e.target.value })} /></Field>
       </div>
       <Field label="Estado del servicio"><select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="activo">Activo</option><option value="pausado">Pausado</option><option value="finalizado">Finalizado</option></select></Field>
       {!client && <WorkflowPicker value={flows} onChange={setFlows} />}
@@ -231,7 +242,7 @@ export function ClientDetail({ id }) {
     <div>
       <button className="link sm" onClick={() => go('#/clients')}>‹ Clientes</button>
       <div className="page-h">
-        <div className="row gap"><span className="logo-c">{client.name[0]}</span><div><h1>{client.name}</h1><p className="muted">{client.contact && <>{client.contact} · </>}<Badge color={PROJECT_STATUS[client.status]?.color || '#16A34A'}>{PROJECT_STATUS[client.status]?.label || 'Activo'}</Badge> {client.status !== 'finalizado' && <AdsBadge client={client} />}</p></div></div>
+        <div className="row gap"><span className="logo-c">{client.name[0]}</span><div><h1>{client.name}</h1><p className="muted">{client.contact && <>{client.contact} · </>}<span title="Fecha de ingreso">📅 {sinceLabel(client)} · </span><Badge color={PROJECT_STATUS[client.status]?.color || '#16A34A'}>{PROJECT_STATUS[client.status]?.label || 'Activo'}</Badge> {client.status !== 'finalizado' && <AdsBadge client={client} />}</p></div></div>
         {user.role === 'admin' && <div className="row gap-s wrap">
           {!client.salesUrl && <button className="btn ghost sm" onClick={() => setEditing(true)}>🔗 Conectar planilla de leads</button>}
           <button className="btn" onClick={() => setEditing(true)}>Editar cliente</button>
@@ -278,7 +289,7 @@ export default function ClientsPage() {
           const late = view.tasks.filter((t) => t.clientId === c.id && t.status !== 'completada' && t.due && t.due < new Date().toISOString().slice(0, 10)).length
           return (
             <button key={c.id} className="ccard" onClick={() => go(`#/clients/${c.id}`)}>
-              <div className="row gap"><span className="logo-c">{c.name[0]}</span><div className="grow"><b>{c.name}</b><small className="muted">{c.contact}</small></div>
+              <div className="row gap"><span className="logo-c">{c.name[0]}</span><div className="grow"><b>{c.name}</b><small className="muted">{c.contact}</small><small className="muted">📅 {sinceLabel(c)}</small></div>
                 {c.status !== 'activo' && <Badge color="#D97706">{PROJECT_STATUS[c.status]?.label}</Badge>}</div>
               {c.status === 'activo' && <div><AdsBadge client={c} /></div>}
               <div className="row between sm"><span className="muted">{monthLabel(monthKey())}</span><span>{s.approved} aprobado{s.approved === 1 ? '' : 's'} de {s.total} anuncio{s.total === 1 ? '' : 's'}</span></div>

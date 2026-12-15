@@ -1,4 +1,5 @@
 import { useState, useEffect, Component } from 'react'
+import AnalysisPage from './pages/Analysis.jsx'
 import { useStore, sendReset } from './store.jsx'
 import { useRoute, go, Avatar, ThemeToggle } from './ui.jsx'
 import { ClientHome, NotificationsPage } from './pages/Home.jsx'
@@ -60,7 +61,7 @@ const P = {
 }
 const ICON_COLOR = { home: '#2563EB', users: '#7C3AED', check: '#16A34A', image: '#EA580C', money: '#CA8A04', gear: '#64748B', chart: '#0891B2', file: '#D97706', cal: '#DB2777', sales: '#16A34A' }
 const Icon = ({ n }) => <svg className="nav-svg" style={{ color: ICON_COLOR[n] }} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={P[n]} /></svg>
-const STAFF_NAV = [['', 'home', 'Inicio'], ['clients', 'users', 'Clientes'], ['tasks', 'check', 'Tareas'], ['approvals', 'image', 'Aprobaciones'], ['finance', 'money', 'Finanzas']]
+const STAFF_NAV = [['', 'home', 'Inicio'], ['clients', 'users', 'Clientes'], ['tasks', 'check', 'Tareas'], ['approvals', 'image', 'Aprobaciones'], ['analysis', 'chart', 'Análisis'], ['finance', 'money', 'Finanzas']]
 const CLIENT_NAV = [['', 'home', 'Inicio'], ['sales', 'sales', 'Ventas'], ['approvals', 'check', 'Aprobar'], ['reports', 'chart', 'Reportes'], ['files', 'file', 'Archivos'], ['calendar', 'cal', 'Calendario']]
 const ADS_DOT = { running: '#16A34A', paused: '#D97706', prelaunch: '#2563EB' }
 
@@ -145,6 +146,7 @@ export default function App() {
   else if (page === 'approvals') body = <ApprovalsPage />
   else if (page === 'calendar') body = <CalendarPage />
   else if (page === 'reports') body = <ReportsPage />
+  else if (page === 'analysis' && staff) body = <AnalysisPage />
   else if (page === 'files') body = <FilesPage />
   else if (page === 'sales') body = <SalesPage />
   else if (page === 'finance' && user.role === 'admin') body = <FinancePage />

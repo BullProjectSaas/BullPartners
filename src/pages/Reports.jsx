@@ -11,7 +11,7 @@ export function ReportModal({ id, defaults = {}, onClose }) {
   const [edit, setEdit] = useState(!r)
   const [f, setF] = useState(() => r ? structuredClone(r) : {
     clientId: defaults.clientId || view.clients[0]?.id, month: addMonths(monthKey(), -1), title: '',
-    metrics: DEFAULT_METRICS.map((label) => ({ label, value: '' })), conclusions: '', nextSteps: '',
+    metrics: DEFAULT_METRICS.map((label) => ({ label, value: '' })), conclusions: '', nextSteps: '', ...defaults,
   })
   if (id && !r) return <Modal title="Reporte no disponible" onClose={onClose}><p>No existe o no tenés acceso.</p></Modal>
 

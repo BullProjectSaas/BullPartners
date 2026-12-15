@@ -481,7 +481,7 @@ function buildActions(mutate, getUser, getDb) {
     async saveClient(c, login, flows = []) {
       const id = mutate((db) => {
         if (c.id) { Object.assign(db.clients.find((x) => x.id === c.id), c); return c.id }
-        const nc = { ...c, id: uid(), createdAt: now(), status: c.status || 'activo' }
+        const nc = { joinedAt: new Date().toISOString().slice(0, 10), ...c, id: uid(), createdAt: now(), status: c.status || 'activo' }
         db.clients.push(nc)
         return nc.id
       })
