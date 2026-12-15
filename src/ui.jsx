@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useStore, TASK_STATUS, PRIORITY, DELIV_STATUS } from './store.jsx'
+import { blobCache, loadBlob, useStore, TASK_STATUS, PRIORITY, DELIV_STATUS } from './store.jsx'
 
 /* -------- Router hash mínimo (compatible con GitHub Pages) -------- */
 export function useRoute() {
@@ -130,10 +130,38 @@ export async function readFile(file) {
   return { name: file.name, size: file.size, mime: file.type, url }
 }
 /* Resuelve referencias "file:<id>" a su contenido */
+export function useFileUrl(f) {
+  const id = f?.id
+  const [, bump] = useState(0)
+  const inline = f?.url
+  const need = !!id && !inline && f.blob
+  useEffect(() => { if (need && !blobCache.has(id)) loadBlob(id).then(() => bump((n) => n + 1)).catch(() => {}) }, [need, id])
+  return inline || (id ? blobCache.get(id) : undefined)
+}
 export function useSrc(url) {
   const { view } = useStore()
-  if (url?.startsWith('file:')) return view.files.find((f) => f.id === url.slice(5))?.url
-  return url
+  const f = url?.startsWith('file:') ? view.files.find((x) => x.id === url.slice(5)) || { id: url.slice(5), blob: true } : null
+  const u = useFileUrl(f)
+  return f ? u : url
+}
+function FileRow({ f, canManage }) {
+  const { actions, view } = useStore()
+  const url = useFileUrl(f)
+  return (
+        <li>
+          {f.mime?.startsWith('image') ? (url ? <img src={url} alt="" /> : <span className="ficon">🖼</span>) : <span className="ficon">{fileIcon(f.mime)}</span>}
+          <div className="grow">
+            <a href={url} download={f.name} target="_blank" rel="noreferrer">{f.name}</a>
+            <small className="muted">{fmtSize(f.size)} · {view.users.find((u) => u.id === f.by)?.name} · {fmtDate(f.at)}</small>
+          </div>
+          {canManage && (
+            <>
+              <button className="chip" onClick={() => actions.toggleFileShared(f.id)} title="Visible para el cliente">{f.shared ? '👁 Compartido' : '🔒 Interno'}</button>
+              <button className="icon-btn" onClick={() => confirm('¿Eliminar archivo?') && actions.deleteFile(f.id)}>🗑</button>
+            </>
+          )}
+        </li>
+  )
 }
 export function FilePicker({ onFiles, label = 'Adjuntar archivo', accept }) {
   return (
@@ -154,27 +182,8 @@ export const fileIcon = (mime = '') => (mime.startsWith('image') ? '🖼️' : m
 export const fmtSize = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB')
 
 export function FileList({ files, canManage }) {
-  const { actions, view } = useStore()
   if (!files.length) return <p className="muted sm">Sin archivos todavía.</p>
-  return (
-    <ul className="files">
-      {files.map((f) => (
-        <li key={f.id}>
-          {f.mime?.startsWith('image') ? <img src={f.url} alt="" /> : <span className="ficon">{fileIcon(f.mime)}</span>}
-          <div className="grow">
-            <a href={f.url} download={f.name} target="_blank" rel="noreferrer">{f.name}</a>
-            <small className="muted">{fmtSize(f.size)} · {view.users.find((u) => u.id === f.by)?.name} · {fmtDate(f.at)}</small>
-          </div>
-          {canManage && (
-            <>
-              <button className="chip" onClick={() => actions.toggleFileShared(f.id)} title="Visible para el cliente">{f.shared ? '👁 Compartido' : '🔒 Interno'}</button>
-              <button className="icon-btn" onClick={() => confirm('¿Eliminar archivo?') && actions.deleteFile(f.id)}>🗑</button>
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
-  )
+  return <ul className="files">{files.map((f) => <FileRow key={f.id} f={f} canManage={canManage} />)}</ul>
 }
 
 /* -------- Comentarios -------- */

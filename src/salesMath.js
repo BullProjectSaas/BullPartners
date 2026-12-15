@@ -1,7 +1,9 @@
 /* Cálculos de Ventas hechos en la app (el script solo entrega datos crudos). */
 const key = (v) => String(v || '').trim().toLowerCase()
 
-export function computeSummary(rows, spend, since, until) {
+export function computeSummary(rows, spend, since, until, manual = []) {
+  // Ventas cargadas a mano (sin código de referencia): cuentan como venta, no como lead.
+  rows = [...(rows || []), ...(manual || []).map((m) => ({ sold: true, soldDate: m.date, amount: m.amount, campaign: m.campaign || '', ad: m.ad || '', manual: true }))]
   const inR = (d) => { d = String(d || '').slice(0, 10); return d >= since && d <= until }
   const camps = {}, ads = {}, daily = {}, leads = []
   const total = blank({})

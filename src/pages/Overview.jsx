@@ -34,6 +34,7 @@ async function loadClient(client, range, stale) {
     (rows.rows || []).filter((r) => isOn(r.campaign)),
     spend.hasSpend ? { ...spend, rows: (spend.rows || []).filter((r) => isOn(r.campaign_name)), daily: (spend.daily || []).filter((d) => isOn(d.campaign_name)) } : spend,
     range.since, range.until,
+    (client.manualSales || []).filter((m) => isOn(m.campaign || '')),
   )
   // costo por lead por día (para la tendencia)
   const byDay = {}

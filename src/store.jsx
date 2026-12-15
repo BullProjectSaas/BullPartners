@@ -220,6 +220,27 @@ export function monthSummary(db, client, mk) {
 
 /* ---------------- Contexto (Firebase) ---------------- */
 const Ctx = createContext(null)
+/* Contenido de archivos: se baja solo cuando se muestra, y queda en memoria. */
+export const blobCache = new Map()
+const blobLoads = new Map()
+export function loadBlob(id) {
+  if (blobCache.has(id)) return Promise.resolve(blobCache.get(id))
+  if (!blobLoads.has(id)) blobLoads.set(id, getDoc(doc(fs, 'blobs', id)).then((s) => { const u = s.exists() ? s.data().url : null; if (u) blobCache.set(id, u); return u }).finally(() => blobLoads.delete(id)))
+  return blobLoads.get(id)
+}
+/* Pasa los archivos viejos (con el contenido adentro) a "blobs", de a uno y en segundo plano. */
+let migrating = false
+export async function migrateFiles(files) {
+  if (migrating) return
+  migrating = true
+  try {
+    for (const f of files.filter((x) => x.url?.startsWith('data:'))) {
+      await setDoc(doc(fs, 'blobs', f.id), { url: f.url, clientId: f.clientId || null })
+      blobCache.set(f.id, f.url)
+      await setDoc(doc(fs, 'files', f.id), { url: deleteField(), blob: true }, { merge: true })
+    }
+  } catch (e) { console.warn('migración de archivos pausada:', e.code || e.message) } finally { migrating = false }
+}
 export const COLLECTIONS = ['clients', 'projects', 'tasks', 'deliverables', 'reports', 'files', 'comments', 'notifications', 'news', 'users', 'workflows', 'billing', 'charges', 'pins']
 export const OWNERS = ['leonellallanapersonal@gmail.com']
 const empty = () => Object.fromEntries(COLLECTIONS.map((k) => [k, []]))
@@ -301,6 +322,19 @@ export function StoreProvider({ children }) {
     }
     return () => unsubs.forEach((u) => u())
   }, [profile?.id, profile?.role, profile?.clientId]) // eslint-disable-line
+
+  // Mantenimiento en segundo plano: archivos viejos a "blobs" y limpieza de avisos viejos ya leídos.
+  const filesN = db.files.length
+  useEffect(() => {
+    if (profile?.role !== 'admin' && profile?.role !== 'team') return
+    const t = setTimeout(() => {
+      if (profile.role === 'admin') migrateFiles(dbRef.current.files)
+      const old = new Date(Date.now() - 30 * 86400000).toISOString()
+      const del = dbRef.current.notifications.filter((n) => n.read && (n.at || '') < old).slice(0, 300)
+      if (del.length) { const b = writeBatch(fs); del.forEach((n) => b.delete(doc(fs, 'notifications', n.id))); b.commit().catch(() => {}) }
+    }, 6000)
+    return () => clearTimeout(t)
+  }, [filesN, profile?.role]) // eslint-disable-line
 
   // Avanza los flujos (lo hace cualquier miembro del equipo con la app abierta).
   useEffect(() => {
@@ -509,6 +543,12 @@ function buildActions(mutate, getUser, getDb) {
         db.notifications = db.notifications.filter((n) => !gone.includes(n.userId))
         db.clients = db.clients.filter((c) => c.id !== id)
       })
+    },
+    addManualSale(clientId, sale) {
+      mutate((db) => { const c = db.clients.find((x) => x.id === clientId); if (c) c.manualSales = [...(c.manualSales || []), { ...sale, id: uid(), by: me(), at: now() }] })
+    },
+    deleteManualSale(clientId, id) {
+      mutate((db) => { const c = db.clients.find((x) => x.id === clientId); if (c) c.manualSales = (c.manualSales || []).filter((m) => m.id !== id) })
     },
     setAdsStatus(clientId, adsStatus, adsCampaigns) {
       mutate((db) => { const c = db.clients.find((x) => x.id === clientId); if (c) Object.assign(c, { adsStatus, adsCampaigns, adsStatusAt: now() }) })
@@ -749,11 +789,21 @@ function buildActions(mutate, getUser, getDb) {
     /* Archivos */
     addFile(f) {
       const id = uid()
+      if (f.url?.startsWith('data:')) {
+        // El contenido va a "blobs"; en "files" queda solo la ficha liviana.
+        const { url, ...meta } = f
+        blobCache.set(id, url)
+        mutate((db) => { db.files.push({ shared: true, ...meta, blob: true, id, by: me(), at: now() }) })
+        setDoc(doc(fs, 'blobs', id), { url, clientId: f.clientId || null }).catch(() =>
+          // Sin permiso para "blobs" (reglas viejas): se guarda como antes, dentro de la ficha.
+          setDoc(doc(fs, 'files', id), { url, blob: false }, { merge: true }).catch((e) => console.error('file', e)))
+        return id
+      }
       mutate((db) => { db.files.push({ shared: true, ...f, id, by: me(), at: now() }) })
       return id
     },
     toggleFileShared(id) { mutate((db) => { const f = db.files.find((x) => x.id === id); f.shared = !f.shared }) },
-    deleteFile(id) { mutate((db) => { db.files = db.files.filter((f) => f.id !== id) }) },
+    deleteFile(id) { blobCache.delete(id); deleteDoc(doc(fs, 'blobs', id)).catch(() => {}); mutate((db) => { db.files = db.files.filter((f) => f.id !== id) }) },
     /* Comentarios */
     addComment(targetType, targetId, clientId, text, internal, mentions = []) {
       mutate((db) => {

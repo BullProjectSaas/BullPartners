@@ -12,10 +12,11 @@ function Media({ v }) {
   if (v.mediaType === 'video') return <video className="media" src={src} controls />
   return <img className="media" src={src} alt="" />
 }
+// En las listas no se descarga nada: la pieza se carga recién al abrir el anuncio.
 function Thumb({ v }) {
-  const src = useSrc(v?.url)
-  if (v?.mediaType === 'link') return embedUrl(v.url) ? <div className="thumb-embed"><iframe src={embedUrl(v.url)} title="" tabIndex={-1} /></div> : <p>🔗 Pieza en link externo</p>
-  return v?.mediaType === 'video' ? <video src={src} muted /> : <img src={src} alt="" />
+  const icon = v?.mediaType === 'video' ? '🎬' : v?.mediaType === 'link' ? '🔗' : '🖼'
+  const txt = v?.mediaType === 'video' ? 'Video' : v?.mediaType === 'link' ? 'Pieza en link' : 'Imagen'
+  return <div className="thumb-ph"><span>{icon}</span><small>{txt} · abrir para ver</small></div>
 }
 
 export function DeliverableModal({ id, defaults = {}, onClose }) {

@@ -113,13 +113,13 @@ export default function SalesPage() {
     const q = { since: range.since, until: range.until }
     let shown = false
     Promise.all([sheetApi(client, { action: 'rows', ...q }, { stale: true }), sheetApi(client, { action: 'spend', ...q }, { stale: true })])
-      .then(([r, s]) => { if (r && s && !shown) setSum(computeSummary(r.rows, s, range.since, range.until)) }).catch(() => {})
+      .then(([r, s]) => { if (r && s && !shown) setSum(computeSummary(r.rows, s, range.since, range.until, client.manualSales)) }).catch(() => {})
     try {
       const [rows, spend] = await Promise.all([sheetApi(client, { action: 'rows', ...q }), sheetApi(client, { action: 'spend', ...q }).catch((e) => ({ hasSpend: false, error: e.message }))])
       shown = true
-      setSum(computeSummary(rows.rows, spend, range.since, range.until))
+      setSum(computeSummary(rows.rows, spend, range.since, range.until, client.manualSales))
     } catch (e) { shown = true; setErr(e.message) }
-  }, [client?.salesUrl, client?.salesKey, range.since, range.until]) // eslint-disable-line
+  }, [client?.salesUrl, client?.salesKey, range.since, range.until, (client?.manualSales || []).length]) // eslint-disable-line
   useEffect(() => { loadSummary() }, [loadSummary])
 
   const search = async (code = ref) => {
@@ -173,6 +173,7 @@ export default function SalesPage() {
           </form>
           {notFound && <p className="muted sm mt-s">No encontramos un lead con ese código. Revisá que esté bien copiado.</p>}
           {lead && <LeadCard lead={lead} client={client} onChange={onLeadChange} />}
+          {user.role === 'admin' && <ManualSale client={client} ads={sum?.ads || []} />}
         </Modal>}
 
         <div className="range-bar">
@@ -356,6 +357,51 @@ function PinsPanel({ client, pins, daily, range, sel, setSel, fromPin, aroundPin
             {row('ROAS', (x) => (x.spend ? x.revenue / x.spend : null), (v) => v.toFixed(1).replace('.', ',') + 'x', true)}
           </tbody>
         </table>
+      </div>}
+    </div>
+  )
+}
+
+// Ventas sin código de referencia (p. ej. de campañas anteriores a MetaFlash). Solo admin.
+function ManualSale({ client, ads }) {
+  const { actions } = useStore()
+  const today = new Date().toISOString().slice(0, 10)
+  const [f, setF] = useState({ date: today, amount: '', ad: '', note: '' })
+  const list = [...(client.manualSales || [])].sort((a, b) => b.date.localeCompare(a.date))
+  const opts = ads.filter((a) => a.ad).map((a) => ({ k: a.campaign + ' › ' + a.ad, ad: a.ad, campaign: a.campaign }))
+  const add = (e) => {
+    e.preventDefault()
+    if (!(Number(f.amount) > 0)) return alert('Poné el monto de la venta.')
+    const o = opts.find((x) => x.k === f.ad)
+    actions.addManualSale(client.id, { date: f.date, amount: Number(f.amount), ad: o ? o.ad : '', campaign: o ? o.campaign : '', note: f.note.trim() })
+    setF({ date: today, amount: '', ad: '', note: '' })
+  }
+  return (
+    <div className="mt" style={{ borderTop: '1px solid var(--line)', paddingTop: 14 }}>
+      <h4>¿Venta sin código de referencia?</h4>
+      <p className="muted sm">Para ventas no trackeadas (por ejemplo, de campañas anteriores a MetaFlash). Suman a ventas, facturación, CAC y ROAS en los reportes.</p>
+      <form onSubmit={add}>
+        <div className="grid2">
+          <label className="field"><span>Fecha de la venta</span><input type="date" value={f.date} max={today} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
+          <label className="field"><span>Monto</span><input type="number" min="0" step="any" inputMode="decimal" placeholder="Ej.: 150000" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
+        </div>
+        <label className="field"><span>¿De qué anuncio vino? (opcional)</span>
+          <select value={f.ad} onChange={(e) => setF({ ...f, ad: e.target.value })}>
+            <option value="">No sé / sin anuncio</option>
+            {opts.map((o) => <option key={o.k} value={o.k}>{o.k}</option>)}
+          </select>
+          {!opts.length && <small>Los anuncios salen de los datos de Meta del período elegido en Ventas.</small>}
+        </label>
+        <label className="field"><span>Nota (opcional)</span><input placeholder="Ej.: cliente Juan Pérez, vino por WhatsApp" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+        <button className="btn primary">+ Cargar venta</button>
+      </form>
+      {list.length > 0 && <div className="mt">
+        <b className="sm">Ventas cargadas a mano</b>
+        {list.map((m) => <div key={m.id} className="row gap sm" style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+          <span>{new Date(m.date + 'T12:00:00').toLocaleDateString('es-AR')}</span><b>{fmtMoney(m.amount)}</b>
+          <span className="muted grow ellip">{m.ad ? `${m.campaign} › ${m.ad}` : 'Sin anuncio'}{m.note ? ` · ${m.note}` : ''}</span>
+          <button className="icon-btn" title="Borrar" onClick={() => confirm('¿Borrar esta venta?') && actions.deleteManualSale(client.id, m.id)}>✕</button>
+        </div>)}
       </div>}
     </div>
   )

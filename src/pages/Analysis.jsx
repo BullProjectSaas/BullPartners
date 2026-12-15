@@ -107,12 +107,12 @@ export default function AnalysisPage() {
     const load = (r) => Promise.all([
       sheetApi(client, { action: 'rows', since: r.since, until: r.until }),
       sheetApi(client, { action: 'spend', since: r.since, until: r.until }).catch((e) => ({ hasSpend: false, error: e.message })),
-    ]).then(([rows, sp]) => computeSummary(rows.rows, sp, r.since, r.until))
+    ]).then(([rows, sp]) => computeSummary(rows.rows, sp, r.since, r.until, client.manualSales))
     Promise.all([load(range), load(pr).catch(() => null)])
       .then(([a, b]) => { if (!off) { setCur(a); setPrev(b) } })
       .catch((e) => !off && setErr(e.message)).finally(() => !off && setBusy(false))
     return () => { off = true }
-  }, [client?.id, client?.salesUrl, range.since, range.until]) // eslint-disable-line
+  }, [client?.id, client?.salesUrl, range.since, range.until, (client?.manualSales || []).length]) // eslint-disable-line
 
   const monthly = Number((view.billing || []).find((b) => b.clientId === cid)?.amount) || 0
   const fee = (r) => Math.round(monthly * dayN(r.since, r.until) / 30.4)

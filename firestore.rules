@@ -52,6 +52,12 @@ service cloud.firestore {
       allow create: if staff() || (clientOf(request.resource.data.clientId) && request.resource.data.shared == true);
       allow update, delete: if staff();
     }
+    // Contenido de los archivos (separado para que la app no descargue todo al abrir).
+    match /blobs/{id} {
+      allow read: if staff() || mine();
+      allow create: if staff() || clientOf(request.resource.data.clientId);
+      allow update, delete: if staff();
+    }
     match /comments/{id} {
       allow read: if staff() || (mine() && resource.data.internal == false);
       allow create: if staff() || (clientOf(request.resource.data.clientId) && request.resource.data.internal == false && request.resource.data.by == myEmail());
@@ -91,7 +97,7 @@ service cloud.firestore {
       allow read: if signed() && resource.data.userId == myEmail();
       allow create: if staff() || hasProfile();
       allow update: if signed() && resource.data.userId == myEmail() && onlyChanges(['read']);
-      allow delete: if admin();
+      allow delete: if admin() || (signed() && resource.data.userId == myEmail());
     }
   }
 }
