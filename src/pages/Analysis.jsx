@@ -66,25 +66,6 @@ function delta(a, b, better) {
   return <small style={{ color: good ? '#16A34A' : '#DC2626', fontWeight: 600 }}>{d > 0 ? '▲' : '▼'} {Math.abs(Math.round(d * 100))}%</small>
 }
 
-// Sugerencias automáticas de próximos pasos según los números.
-function suggest(k, p, sum) {
-  const s = []
-  if (!sum.hasSpend) s.push('Conectar la cuenta publicitaria para medir inversión, CPL y CAC.')
-  if (k.leads === 0) s.push('No entraron leads: revisar que las campañas estén activas y que la landing/WhatsApp registre la Ref.')
-  if (p && k.cpl && p.cpl && k.cpl > p.cpl * 1.2) s.push(`El CPL subió ${Math.round((k.cpl / p.cpl - 1) * 100)}%: renovar creatividades y probar nuevos ángulos/hooks.`)
-  if (k.leads >= 10 && k.qRate != null && k.qRate < 0.3) s.push('Menos del 30% de los leads son calificados: ajustar segmentación y filtrar mejor desde el copy y el formulario.')
-  if (k.leads >= 10 && k.closeRate != null && k.closeRate < 0.05) s.push('La tasa de cierre es baja: auditar la atención de los vendedores (tiempos de respuesta, seguimientos) y el guion de venta.')
-  if (k.avgDays != null && k.avgDays > 7) s.push(`El cierre tarda ${Math.round(k.avgDays)} días en promedio: armar una secuencia de seguimiento y una oferta con urgencia.`)
-  if (k.roas != null && k.roas >= 3) s.push(`ROAS de ${x(k.roas)}: hay margen para escalar presupuesto de forma gradual (+20% cada 3–4 días) en las campañas ganadoras.`)
-  if (k.roas != null && k.roas < 1 && k.spend > 0) s.push('El ROAS está por debajo de 1: concentrar presupuesto en las campañas que venden y pausar las que no.')
-  if (k.ticket && k.cac && k.ticket < k.cac) s.push('El CAC supera al ticket promedio: subir el ticket (combos, upsell) o trabajar recompra para que cada cliente sea rentable.')
-  const top = sum.campaigns.filter((c) => c.sales > 0)[0]
-  if (top) s.push(`Campaña con mejores resultados: "${top.campaign}" (${top.sales} ventas, ${fmtMoney(top.revenue)}). Usarla de base para nuevas variantes.`)
-  const dead = sum.campaigns.filter((c) => (c.spend || 0) > 0 && c.sales === 0 && c.leads > 0).sort((a, b) => b.spend - a.spend)[0]
-  if (dead && sum.total.sales > 0) s.push(`"${dead.campaign}" gastó ${fmtMoney(dead.spend)} sin ventas: revisar o pausar.`)
-  return s
-}
-
 export default function AnalysisPage() {
   const { view, user } = useStore()
   const q = new URLSearchParams(window.location.hash.split('?')[1] || '')
@@ -111,7 +92,7 @@ export default function AnalysisPage() {
   }, [client?.id, client?.salesUrl, range.since, range.until, (client?.manualSales || []).length]) // eslint-disable-line
 
   const k = cur && kpis(cur), p = prev && kpis(prev)
-  const tips = cur ? suggest(k, p, cur) : []
+  const nMan = (client?.manualSales || []).filter((m) => m.date >= range.since && m.date <= range.until).length
   const fmtR = (r) => `${new Date(r.since + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })} – ${new Date(r.until + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}`
 
   const makeReport = () => {
@@ -124,14 +105,14 @@ export default function AnalysisPage() {
         k.cac != null && `Cada cliente nuevo costó ${fmtMoney(k.cac)} y dejó un ticket promedio de ${fmtMoney(k.ticket)}.`,
         p && p.leads != null && `Respecto al período anterior: leads ${p.leads} → ${k.leads}, ventas ${p.sales} → ${k.sales}.`,
       ].filter(Boolean).join('\n'),
-      nextSteps: tips.map((t) => '• ' + t).join('\n'),
+      nextSteps: '',
     })
   }
 
   return (
     <div className="analysis">
       <div className="page-h">
-        <div><h1>Análisis</h1><p className="muted">Elegí un cliente y un período: métricas de negocio, comparación con el período anterior y próximos pasos para el reporte.</p></div>
+        <div><h1>Análisis</h1><p className="muted">Elegí un cliente y un período: métricas de negocio, comparación con el período anterior y datos para el reporte.</p></div>
         {cur && <div className="row gap-s no-print"><button className="btn ghost" onClick={() => window.print()}>🖨 Imprimir / PDF</button><button className="btn primary" onClick={makeReport}>📄 Crear reporte con estos datos</button></div>}
       </div>
       <Card>
@@ -154,13 +135,13 @@ export default function AnalysisPage() {
         : <>
           <div className="stats4 card mt">
             <Stat label="CAC" value={k.cac != null ? fmtMoney(k.cac) : '—'} sub="Costo por cliente nuevo" />
-            <Stat label="Ticket promedio" value={k.ticket != null ? fmtMoney(k.ticket) : '—'} sub={`${k.sales} ventas`} />
+            <Stat label="Ticket promedio" value={k.ticket != null ? fmtMoney(k.ticket) : '—'} sub={`${k.sales} ventas${nMan ? ` (${nMan} sin código)` : ''}`} />
             <Stat label="ROAS" value={x(k.roas)} sub={`Facturación ${fmtMoney(k.revenue)}`} />
             <Stat label="Inversión" value={k.spend != null ? fmtMoney(k.spend) : '—'} sub={`${k.leads} leads · CPL ${k.cpl != null ? fmtMoney(k.cpl) : '—'}`} />
           </div>
           <Card title="Evolución diaria" className="mt"><LineChart daily={cur.daily} since={range.since} until={range.until} /></Card>
           {cur.metaError && <p className="muted sm">⚠️ No se pudo leer la inversión de Meta: {cur.metaError}</p>}
-          <div className="grid2 mt">
+          <div className="mt">
             <Card title="Métricas del período">
               <div className="an-table">
                 <div className="an-row an-h"><span>Métrica</span><span>Este período</span><span>Anterior</span><span>Cambio</span></div>
@@ -172,10 +153,6 @@ export default function AnalysisPage() {
                     <span>{p ? delta(k[key], p[key], better) : null}</span>
                   </div>))}
               </div>
-            </Card>
-            <Card title="Próximos pasos sugeridos">
-              {tips.length ? <ul className="an-tips">{tips.map((t, i) => <li key={i}>{t}</li>)}</ul> : <p className="muted sm">Sin alertas: los números vienen bien. Mantener y testear nuevas creatividades.</p>}
-              <p className="muted sm">Son sugerencias automáticas según los números. Al crear el reporte las podés editar antes de publicarlo.</p>
             </Card>
           </div>
           <Card title="Resultados por campaña" className="mt">
