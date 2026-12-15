@@ -105,8 +105,8 @@ export default function AnalysisPage() {
     let off = false
     setBusy(true); setErr(''); setCur(null); setPrev(null)
     const load = (r) => Promise.all([
-      sheetApi(client, { action: 'rows', since: r.since, until: r.until }, { stale: true }),
-      sheetApi(client, { action: 'spend', since: r.since, until: r.until }, { stale: true }).catch((e) => ({ hasSpend: false, error: e.message })),
+      sheetApi(client, { action: 'rows', since: r.since, until: r.until }),
+      sheetApi(client, { action: 'spend', since: r.since, until: r.until }).catch((e) => ({ hasSpend: false, error: e.message })),
     ]).then(([rows, sp]) => computeSummary(rows.rows, sp, r.since, r.until))
     Promise.all([load(range), load(pr).catch(() => null)])
       .then(([a, b]) => { if (!off) { setCur(a); setPrev(b) } })
