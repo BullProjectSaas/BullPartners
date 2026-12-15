@@ -558,7 +558,9 @@ function buildActions(mutate, getUser, getDb) {
       mutate((db) => {
         const cur = db.billing.find((x) => x.id === clientId)
         if (cur) Object.assign(cur, b)
-        else db.billing.push({ ...b, id: clientId, clientId, since: monthKey() })
+        else db.billing.push({ since: monthKey(), ...b, id: clientId, clientId })
+        // Si el primer cobro se corrió para más adelante, se borran los abonos impagos anteriores.
+        if (b.since) db.charges = db.charges.filter((ch) => !(ch.clientId === clientId && ch.type === 'abono' && ch.month < b.since && !(ch.payments || []).length))
       })
     },
     /* Crea el cobro del mes de cada abono activo, si todavía no existe. */

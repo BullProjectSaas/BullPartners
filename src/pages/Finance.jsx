@@ -57,15 +57,20 @@ function ChargeModal({ onClose, defaults = {}, charge }) {
 function BillingModal({ client, onClose }) {
   const { view, actions } = useStore()
   const b = view.billing.find((x) => x.id === client.id) || {}
-  const [f, setF] = useState({ amount: b.amount || '', dueDay: b.dueDay || 10, concept: b.concept || 'Abono MetaFlash', notes: b.notes || '' })
+  const [f, setF] = useState({ since: b.since || monthKey(), amount: b.amount || '', dueDay: b.dueDay || 10, concept: b.concept || 'Abono MetaFlash', notes: b.notes || '' })
   return (
     <Modal title={`Abono · ${client.name}`} onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancelar</button>
-      <button className="btn primary" onClick={() => { actions.setBilling(client.id, { amount: Number(f.amount) || 0, dueDay: Number(f.dueDay) || 10, concept: f.concept.trim() || 'Abono mensual', notes: f.notes }); onClose() }}>Guardar</button></>}>
+      <button className="btn primary" onClick={() => { const drop = view.charges.filter((ch) => ch.clientId === client.id && ch.type === 'abono' && ch.month < f.since && !(ch.payments || []).length); if (drop.length && !confirm(`Se van a borrar ${drop.length} cobro(s) sin pagar anteriores a ${monthLabel(f.since)}. ¿Seguimos?`)) return; actions.setBilling(client.id, { since: f.since, amount: Number(f.amount) || 0, dueDay: Number(f.dueDay) || 10, concept: f.concept.trim() || 'Abono mensual', notes: f.notes }); onClose() }}>Guardar</button></>}>
       <Field label="Concepto"><input value={f.concept} onChange={(e) => setF({ ...f, concept: e.target.value })} /></Field>
       <div className="grid2">
         <Field label="Monto mensual" hint="0 = sin abono"><input type="number" min="0" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
         <Field label="Día de vencimiento"><input type="number" min="1" max="31" value={f.dueDay} onChange={(e) => setF({ ...f, dueDay: e.target.value })} /></Field>
       </div>
+      <Field label="Primer cobro mensual" hint="Ej.: si pagó el 25/11, elegí diciembre o enero según corresponda. Desde ese mes se cobra todos los meses.">
+        <select value={f.since} onChange={(e) => setF({ ...f, since: e.target.value })}>
+          {[-2, -1, 0, 1, 2, 3].map((n) => { const m = addMonths(monthKey(), n); return <option key={m} value={m}>{monthLabel(m)} (vence el {Math.min(Number(f.dueDay) || 10, 31)})</option> })}
+        </select>
+      </Field>
       <Field label="Notas de cobro" hint="Condiciones especiales: promociones, descuentos, acuerdos de pago, datos de facturación…">
         <textarea rows={4} value={f.notes} placeholder="Ej.: Promo 3 meses: $350.000/mes hasta febrero, después $450.000. Factura A a nombre de…" onChange={(e) => setF({ ...f, notes: e.target.value })} />
       </Field>
@@ -209,12 +214,12 @@ export default function FinancePage() {
         ) : <Empty icon="💵" title="No hay cobros este mes" text='Cargá el abono de cada cliente en la pestaña "Abonos por cliente" y los cobros se generan solos.' />)}
         {tab === 'billing' && (
           <div className="ov-wrap"><table className="ov fin-t">
-            <thead><tr><th>Cliente</th><th className="l">Concepto</th><th>Abono mensual</th><th>Vence el día</th><th className="l">Estado</th><th className="l">Notas de cobro</th><th /></tr></thead>
+            <thead><tr><th>Cliente</th><th className="l">Concepto</th><th>Abono mensual</th><th>Vence el día</th><th>Cobra desde</th><th className="l">Estado</th><th className="l">Notas de cobro</th><th /></tr></thead>
             <tbody>{view.clients.map((c) => {
               const b = billing.find((x) => x.id === c.id)
               return (
                 <tr key={c.id} onClick={() => setBill(c)}>
-                  <td><b>{c.name}</b></td><td className="l">{b?.concept || '—'}</td><td>{b?.amount ? fmtMoney(b.amount) : <span className="muted">sin abono</span>}</td><td>{b?.dueDay || '—'}</td>
+                  <td><b>{c.name}</b></td><td className="l">{b?.concept || '—'}</td><td>{b?.amount ? fmtMoney(b.amount) : <span className="muted">sin abono</span>}</td><td>{b?.dueDay || '—'}</td><td>{b?.since ? (b.since > monthKey() ? <b>{monthLabel(b.since)}</b> : monthLabel(b.since)) : '—'}</td>
                   <td className="l"><span className={'pill ' + (c.status === 'activo' ? 'on' : 'off')}><i />{c.status === 'activo' ? 'Activo' : c.status === 'pausado' ? 'Pausado' : 'Finalizado'}</span></td>
                   <td className="l fin-note" title={b?.notes || ''}>{b?.notes ? '📝 ' + b.notes : <span className="muted">—</span>}</td>
                   <td><button className="link">Editar</button></td>
