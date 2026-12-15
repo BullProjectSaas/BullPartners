@@ -173,7 +173,7 @@ export default function SalesPage() {
           </form>
           {notFound && <p className="muted sm mt-s">No encontramos un lead con ese código. Revisá que esté bien copiado.</p>}
           {lead && <LeadCard lead={lead} client={client} onChange={onLeadChange} />}
-          {user.role === 'admin' && <ManualSale client={client} ads={sum?.ads || []} />}
+          {<ManualSale client={client} ads={sum?.ads || []} />}
         </Modal>}
 
         <div className="range-bar">
@@ -362,7 +362,7 @@ function PinsPanel({ client, pins, daily, range, sel, setSel, fromPin, aroundPin
   )
 }
 
-// Ventas sin código de referencia (p. ej. de campañas anteriores a MetaFlash). Solo admin.
+// Ventas sin código de referencia (p. ej. de campañas anteriores a MetaFlash).
 function ManualSale({ client, ads }) {
   const { actions } = useStore()
   const today = new Date().toISOString().slice(0, 10)
