@@ -505,3 +505,13 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .lc-tip { position: absolute; top: 8px; pointer-events: none; background: var(--panel, #fff); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(15,23,42,.12); padding: 10px 12px; font-size: 12.5px; min-width: 190px; display: grid; gap: 5px; }
 .lc-tip div { display: flex; align-items: center; gap: 7px; }
 .lc-tip span { margin-left: auto; font-weight: 600; }
+
+.adc { display: grid; gap: 4px; }
+.adc-row { display: grid; grid-template-columns: minmax(140px, 260px) 1fr 64px; gap: 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.adc-name { display: grid; min-width: 0; }
+.adc-name b { font-size: 13.5px; }
+.adc-bars { display: grid; gap: 4px; min-width: 0; }
+.adc-bar { height: 12px; border-radius: 6px; min-width: 3px; }
+.adc-bar.thin { height: 6px; opacity: .85; }
+.adc-roas { text-align: center; font-weight: 700; font-size: 13px; border-radius: 999px; padding: 4px 0; }
+@media (max-width: 640px) { .adc-row { grid-template-columns: 1fr 56px; } .adc-bars { grid-column: 1 / -1; grid-row: 2; } }

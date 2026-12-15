@@ -140,6 +140,7 @@ export default function AnalysisPage() {
             <Stat label="Inversión" value={k.spend != null ? fmtMoney(k.spend) : '—'} sub={`${k.leads} leads · CPL ${k.cpl != null ? fmtMoney(k.cpl) : '—'}`} />
           </div>
           <Card title="Evolución diaria" className="mt"><LineChart daily={cur.daily} since={range.since} until={range.until} /></Card>
+          <Card title="Facturación y ROAS por anuncio" className="mt"><AdsChart ads={cur.ads} /></Card>
           {cur.metaError && <p className="muted sm">⚠️ No se pudo leer la inversión de Meta: {cur.metaError}</p>}
           <div className="mt">
             <Card title="Métricas del período">
@@ -232,6 +233,33 @@ function LineChart({ daily, since, until }) {
           {S.map(([k, l, c, , f]) => <div key={k}><i style={{ background: c }} />{l}<span>{f(h[k])}</span></div>)}
         </div>}
       </div>
+    </div>
+  )
+}
+
+/* Barras horizontales: facturación por anuncio + ROAS de cada uno. */
+function AdsChart({ ads }) {
+  const [all, setAll] = useState(false)
+  const list = (ads || []).filter((a) => a.ad && (a.revenue > 0 || (a.spend || 0) > 0)).sort((a, b) => b.revenue - a.revenue || (b.spend || 0) - (a.spend || 0))
+  if (!list.length) return <p className="muted sm">Sin datos por anuncio en el período.</p>
+  const shown = all ? list : list.slice(0, 8)
+  const max = Math.max(1, ...list.map((a) => Math.max(a.revenue, a.spend || 0)))
+  const roasColor = (r) => (r == null ? '#94A3B8' : r >= 3 ? '#10B981' : r >= 1 ? '#F59E0B' : '#EF4444')
+  return (
+    <div className="adc">
+      <div className="lc-legend"><span><i style={{ background: '#10B981' }} />Facturación</span><span><i style={{ background: '#6366F1' }} />Inversión</span><span><i style={{ background: '#94A3B8' }} />ROAS (verde ≥ 3x · amarillo ≥ 1x · rojo &lt; 1x)</span></div>
+      {shown.map((a) => (
+        <div key={a.campaign + a.ad} className="adc-row">
+          <div className="adc-name"><b className="ellip" title={a.ad}>{a.ad}</b><small className="muted ellip" title={a.campaign}>{a.campaign}</small></div>
+          <div className="adc-bars">
+            <div className="adc-bar" style={{ width: `${(a.revenue / max) * 100}%`, background: 'linear-gradient(90deg,#10B981,#34D399)' }} />
+            <div className="adc-bar thin" style={{ width: `${((a.spend || 0) / max) * 100}%`, background: 'linear-gradient(90deg,#6366F1,#818CF8)' }} />
+            <small className="muted">{fmtMoney(a.revenue)} · {a.sales} venta{a.sales === 1 ? '' : 's'}{a.spend != null ? ` · invertido ${fmtMoney(a.spend)}` : ''}</small>
+          </div>
+          <span className="adc-roas" style={{ background: roasColor(a.roas) + '22', color: roasColor(a.roas) }}>{a.roas == null ? '—' : a.roas.toFixed(1).replace('.', ',') + 'x'}</span>
+        </div>
+      ))}
+      {list.length > 8 && <button className="link sm" onClick={() => setAll(!all)}>{all ? 'Ver menos' : `Ver los ${list.length} anuncios`}</button>}
     </div>
   )
 }
