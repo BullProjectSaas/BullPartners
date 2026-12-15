@@ -30,15 +30,14 @@ function prevRange(r) {
   return { since: ymd(s), until: ymd(e) }
 }
 
-function kpis(sum, fee) {
-  const t = sum.total, spend = t.spend || 0, inv = spend + fee
+function kpis(sum) {
+  const t = sum.total, spend = t.spend || 0
   return {
-    spend: sum.hasSpend ? spend : null, fee, invest: inv, leads: t.leads, qualified: t.qualified, sales: t.sales, revenue: t.revenue,
+    spend: sum.hasSpend ? spend : null, invest: spend, leads: t.leads, qualified: t.qualified, sales: t.sales, revenue: t.revenue,
     cpl: t.cpl, qRate: t.leads ? t.qualified / t.leads : null, closeRate: t.closeRate,
     ticket: t.sales ? t.revenue / t.sales : null,
-    cacAds: sum.hasSpend && t.sales ? spend / t.sales : null,
-    cac: t.sales ? inv / t.sales : null,
-    roas: t.roas, roi: inv ? (t.revenue - inv) / inv : null, avgDays: t.avgDays,
+    cac: sum.hasSpend && t.sales ? spend / t.sales : null,
+    roas: t.roas, avgDays: t.avgDays,
   }
 }
 const pct = (v) => (v == null ? '—' : Math.round(v * 100) + '%')
@@ -47,7 +46,6 @@ const days = (v) => (v == null ? '—' : v < 1 ? 'mismo día' : Math.round(v) + 
 // [clave, etiqueta, formato, ¿más es mejor?, explicación]
 const ROWS = [
   ['spend', 'Inversión en anuncios', fmtMoney, null, 'Lo gastado en Meta Ads'],
-  ['fee', 'Honorarios Bull (prorrateado)', fmtMoney, null, 'Abono mensual proporcional a los días del período'],
   ['leads', 'Leads', (v) => v, true],
   ['cpl', 'Costo por lead (CPL)', fmtMoney, false],
   ['qRate', '% de leads calificados', pct, true],
@@ -55,10 +53,8 @@ const ROWS = [
   ['closeRate', 'Tasa de cierre', pct, true, 'Ventas / leads'],
   ['revenue', 'Facturación', fmtMoney, true],
   ['ticket', 'Ticket promedio', fmtMoney, true, 'Facturación / ventas'],
-  ['cacAds', 'CAC publicitario', fmtMoney, false, 'Inversión en anuncios / ventas'],
-  ['cac', 'CAC total', fmtMoney, false, '(Anuncios + honorarios) / ventas'],
+  ['cac', 'CAC (costo por cliente)', fmtMoney, false, 'Inversión en anuncios / ventas'],
   ['roas', 'ROAS', x, true, 'Facturación / inversión en anuncios'],
-  ['roi', 'ROI total', pct, true, '(Facturación − anuncios − honorarios) / (anuncios + honorarios)'],
   ['avgDays', 'Días promedio al cierre', days, false, 'Desde que entra el lead hasta la venta'],
 ]
 
@@ -114,9 +110,7 @@ export default function AnalysisPage() {
     return () => { off = true }
   }, [client?.id, client?.salesUrl, range.since, range.until, (client?.manualSales || []).length]) // eslint-disable-line
 
-  const monthly = Number((view.billing || []).find((b) => b.clientId === cid)?.amount) || 0
-  const fee = (r) => Math.round(monthly * dayN(r.since, r.until) / 30.4)
-  const k = cur && kpis(cur, fee(range)), p = prev && kpis(prev, fee(pr))
+  const k = cur && kpis(cur), p = prev && kpis(prev)
   const tips = cur ? suggest(k, p, cur) : []
   const fmtR = (r) => `${new Date(r.since + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })} – ${new Date(r.until + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}`
 
@@ -126,7 +120,7 @@ export default function AnalysisPage() {
       clientId: cid, month: range.since.slice(0, 7), title: `Reporte ${fmtR(range)}`,
       metrics: ROWS.filter(([key]) => keep.includes(key) && k[key] != null).map(([key, label, f]) => ({ label, value: String(f(k[key])) })),
       conclusions: [
-        `Invertimos ${fmtMoney(k.invest)} (anuncios + honorarios) y generamos ${k.leads} leads y ${k.sales} ventas por ${fmtMoney(k.revenue)}.`,
+        `Invertimos ${fmtMoney(k.invest)} en anuncios y generamos ${k.leads} leads y ${k.sales} ventas por ${fmtMoney(k.revenue)}.`,
         k.cac != null && `Cada cliente nuevo costó ${fmtMoney(k.cac)} y dejó un ticket promedio de ${fmtMoney(k.ticket)}.`,
         p && p.leads != null && `Respecto al período anterior: leads ${p.leads} → ${k.leads}, ventas ${p.sales} → ${k.sales}.`,
       ].filter(Boolean).join('\n'),
@@ -150,7 +144,7 @@ export default function AnalysisPage() {
             <label className="field"><span>Desde</span><input type="date" value={range.since} onChange={(e) => setRange({ ...range, since: e.target.value })} /></label>
             <label className="field"><span>Hasta</span><input type="date" value={range.until} onChange={(e) => setRange({ ...range, until: e.target.value })} /></label></>}
         </div>
-        {client && <p className="sm mt"><b>{client.name}</b> · {sinceLabel(client)} · Período: {fmtR(range)} <span className="muted">(compara con {fmtR(pr)})</span>{monthly ? <> · Abono {fmtMoney(monthly)}/mes</> : <span className="muted"> · Sin abono cargado en Finanzas</span>}</p>}
+        {client && <p className="sm mt"><b>{client.name}</b> · {sinceLabel(client)} · Período: {fmtR(range)} <span className="muted">(compara con {fmtR(pr)})</span></p>}
       </Card>
 
       {!client ? <Empty title="No hay clientes" /> : !client.salesUrl
@@ -159,11 +153,12 @@ export default function AnalysisPage() {
         : busy || !cur ? <Card><p className="muted">Cargando datos del período…</p></Card>
         : <>
           <div className="stats4 card mt">
-            <Stat label="CAC total" value={k.cac != null ? fmtMoney(k.cac) : '—'} sub="Costo por cliente nuevo" />
+            <Stat label="CAC" value={k.cac != null ? fmtMoney(k.cac) : '—'} sub="Costo por cliente nuevo" />
             <Stat label="Ticket promedio" value={k.ticket != null ? fmtMoney(k.ticket) : '—'} sub={`${k.sales} ventas`} />
             <Stat label="ROAS" value={x(k.roas)} sub={`Facturación ${fmtMoney(k.revenue)}`} />
-            <Stat label="ROI total" value={pct(k.roi)} sub="Incluye honorarios" color={k.roi != null ? (k.roi >= 0 ? '#16A34A' : '#DC2626') : undefined} />
+            <Stat label="Inversión" value={k.spend != null ? fmtMoney(k.spend) : '—'} sub={`${k.leads} leads · CPL ${k.cpl != null ? fmtMoney(k.cpl) : '—'}`} />
           </div>
+          <Card title="Evolución diaria" className="mt"><LineChart daily={cur.daily} since={range.since} until={range.until} /></Card>
           {cur.metaError && <p className="muted sm">⚠️ No se pudo leer la inversión de Meta: {cur.metaError}</p>}
           <div className="grid2 mt">
             <Card title="Métricas del período">
@@ -195,6 +190,43 @@ export default function AnalysisPage() {
           </Card>
         </>}
       {report && <ReportModal defaults={report} onClose={() => setReport(null)} />}
+    </div>
+  )
+}
+
+/* Gráfico de líneas: facturación e inversión (eje izq., $) y leads (eje der.). */
+function LineChart({ daily, since, until }) {
+  const by = {}
+  for (const d of daily || []) { const x = (by[d.date] ||= { revenue: 0, spend: 0, leads: 0 }); x.revenue += d.revenue || 0; x.spend += d.spend || 0; x.leads += d.leads || 0 }
+  const days = []
+  for (let t = new Date(since + 'T12:00:00'); ymd(t) <= until; t.setDate(t.getDate() + 1)) days.push({ date: ymd(t), ...(by[ymd(t)] || { revenue: 0, spend: 0, leads: 0 }) })
+  const [hover, setHover] = useState(null)
+  if (days.length < 2) return <p className="muted sm">Elegí un período de al menos 2 días.</p>
+  const W = 900, H = 260, L = 64, R = 40, T = 14, B = 28
+  const maxM = Math.max(1, ...days.map((d) => Math.max(d.revenue, d.spend))), maxL = Math.max(1, ...days.map((d) => d.leads))
+  const X = (i) => L + (i * (W - L - R)) / (days.length - 1)
+  const Ym = (v) => T + (H - T - B) * (1 - v / maxM), Yl = (v) => T + (H - T - B) * (1 - v / maxL)
+  const line = (f, Y) => days.map((d, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(f(d)).toFixed(1)}`).join('')
+  const S = [['revenue', 'Facturación', '#16A34A', Ym], ['spend', 'Inversión', '#2563EB', Ym], ['leads', 'Leads', '#F59E0B', Yl]]
+  const short = (v) => (v >= 1e6 ? '$' + (v / 1e6).toFixed(1).replace('.', ',') + 'M' : v >= 1e3 ? '$' + Math.round(v / 1e3) + 'k' : '$' + Math.round(v))
+  const step = Math.ceil(days.length / 10)
+  const h = hover != null ? days[hover] : null
+  return (
+    <div>
+      <div className="row gap sm mb">{S.map(([, l, c]) => <span key={l} className="row gap-s"><i style={{ width: 14, height: 3, background: c, display: 'inline-block', borderRadius: 2 }} />{l}</span>)}
+        {h && <span className="muted">· {new Date(h.date + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}: facturación {fmtMoney(h.revenue)}, inversión {fmtMoney(h.spend)}, {h.leads} leads</span>}</div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto' }} onMouseLeave={() => setHover(null)}
+        onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const x = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(days.length - 1, Math.round(((x - L) / (W - L - R)) * (days.length - 1))))) }}>
+        {[0, 0.5, 1].map((f) => <g key={f}>
+          <line x1={L} x2={W - R} y1={T + (H - T - B) * (1 - f)} y2={T + (H - T - B) * (1 - f)} stroke="var(--line)" />
+          <text x={L - 6} y={T + (H - T - B) * (1 - f) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{short(maxM * f)}</text>
+          <text x={W - R + 6} y={T + (H - T - B) * (1 - f) + 4} fontSize="11" fill="#F59E0B">{Math.round(maxL * f)}</text>
+        </g>)}
+        {days.map((d, i) => (i % step === 0 || i === days.length - 1) && <text key={d.date} x={X(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--muted)">{Number(d.date.slice(8))}/{Number(d.date.slice(5, 7))}</text>)}
+        {S.map(([k, , c, Y]) => <path key={k} d={line((d) => d[k], Y)} fill="none" stroke={c} strokeWidth="2.2" strokeLinejoin="round" />)}
+        {hover != null && <line x1={X(hover)} x2={X(hover)} y1={T} y2={H - B} stroke="var(--muted)" strokeDasharray="3 3" />}
+        {hover != null && S.map(([k, , c, Y]) => <circle key={k} cx={X(hover)} cy={Y(days[hover][k])} r="3.5" fill={c} />)}
+      </svg>
     </div>
   )
 }
