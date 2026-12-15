@@ -171,7 +171,21 @@ export default function AnalysisPage() {
   )
 }
 
-/* Gráfico de líneas: facturación e inversión (eje izq., $) y leads (eje der.). */
+/* Gráfico de líneas suavizadas: facturación e inversión (eje izq., $) y leads (eje der.). */
+function smooth(pts) {
+  if (pts.length < 2) return ''
+  let d = `M${pts[0][0]},${pts[0][1]}`
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2
+    const t = 0.18
+    const c1 = [p1[0] + (p2[0] - p0[0]) * t, p1[1] + (p2[1] - p0[1]) * t]
+    const c2 = [p2[0] - (p3[0] - p1[0]) * t, p2[1] - (p3[1] - p1[1]) * t]
+    const lo = Math.min(p1[1], p2[1]), hi = Math.max(p1[1], p2[1]) // evita que la curva se pase de los puntos
+    c1[1] = Math.max(lo, Math.min(hi, c1[1])); c2[1] = Math.max(lo, Math.min(hi, c2[1]))
+    d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`
+  }
+  return d
+}
 function LineChart({ daily, since, until }) {
   const by = {}
   for (const d of daily || []) { const x = (by[d.date] ||= { revenue: 0, spend: 0, leads: 0 }); x.revenue += d.revenue || 0; x.spend += d.spend || 0; x.leads += d.leads || 0 }
@@ -179,31 +193,45 @@ function LineChart({ daily, since, until }) {
   for (let t = new Date(since + 'T12:00:00'); ymd(t) <= until; t.setDate(t.getDate() + 1)) days.push({ date: ymd(t), ...(by[ymd(t)] || { revenue: 0, spend: 0, leads: 0 }) })
   const [hover, setHover] = useState(null)
   if (days.length < 2) return <p className="muted sm">Elegí un período de al menos 2 días.</p>
-  const W = 900, H = 260, L = 64, R = 40, T = 14, B = 28
-  const maxM = Math.max(1, ...days.map((d) => Math.max(d.revenue, d.spend))), maxL = Math.max(1, ...days.map((d) => d.leads))
+  const W = 900, H = 280, L = 52, R = 34, T = 16, B = 30
+  const maxM = Math.max(1, ...days.map((d) => Math.max(d.revenue, d.spend))) * 1.1, maxL = Math.max(1, ...days.map((d) => d.leads)) * 1.1
   const X = (i) => L + (i * (W - L - R)) / (days.length - 1)
   const Ym = (v) => T + (H - T - B) * (1 - v / maxM), Yl = (v) => T + (H - T - B) * (1 - v / maxL)
-  const line = (f, Y) => days.map((d, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(f(d)).toFixed(1)}`).join('')
-  const S = [['revenue', 'Facturación', '#16A34A', Ym], ['spend', 'Inversión', '#2563EB', Ym], ['leads', 'Leads', '#F59E0B', Yl]]
+  const S = [['revenue', 'Facturación', '#10B981', Ym, fmtMoney], ['spend', 'Inversión', '#6366F1', Ym, fmtMoney], ['leads', 'Leads', '#F59E0B', Yl, (v) => v]]
   const short = (v) => (v >= 1e6 ? '$' + (v / 1e6).toFixed(1).replace('.', ',') + 'M' : v >= 1e3 ? '$' + Math.round(v / 1e3) + 'k' : '$' + Math.round(v))
-  const step = Math.ceil(days.length / 10)
+  const step = Math.ceil(days.length / 8)
+  const base = H - B
   const h = hover != null ? days[hover] : null
+  const tipLeft = hover != null ? (X(hover) / W) * 100 : 0
   return (
-    <div>
-      <div className="row gap sm mb">{S.map(([, l, c]) => <span key={l} className="row gap-s"><i style={{ width: 14, height: 3, background: c, display: 'inline-block', borderRadius: 2 }} />{l}</span>)}
-        {h && <span className="muted">· {new Date(h.date + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}: facturación {fmtMoney(h.revenue)}, inversión {fmtMoney(h.spend)}, {h.leads} leads</span>}</div>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto' }} onMouseLeave={() => setHover(null)}
-        onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const x = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(days.length - 1, Math.round(((x - L) / (W - L - R)) * (days.length - 1))))) }}>
-        {[0, 0.5, 1].map((f) => <g key={f}>
-          <line x1={L} x2={W - R} y1={T + (H - T - B) * (1 - f)} y2={T + (H - T - B) * (1 - f)} stroke="var(--line)" />
-          <text x={L - 6} y={T + (H - T - B) * (1 - f) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{short(maxM * f)}</text>
-          <text x={W - R + 6} y={T + (H - T - B) * (1 - f) + 4} fontSize="11" fill="#F59E0B">{Math.round(maxL * f)}</text>
-        </g>)}
-        {days.map((d, i) => (i % step === 0 || i === days.length - 1) && <text key={d.date} x={X(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--muted)">{Number(d.date.slice(8))}/{Number(d.date.slice(5, 7))}</text>)}
-        {S.map(([k, , c, Y]) => <path key={k} d={line((d) => d[k], Y)} fill="none" stroke={c} strokeWidth="2.2" strokeLinejoin="round" />)}
-        {hover != null && <line x1={X(hover)} x2={X(hover)} y1={T} y2={H - B} stroke="var(--muted)" strokeDasharray="3 3" />}
-        {hover != null && S.map(([k, , c, Y]) => <circle key={k} cx={X(hover)} cy={Y(days[hover][k])} r="3.5" fill={c} />)}
-      </svg>
+    <div className="lc">
+      <div className="lc-legend">{S.map(([k, l, c]) => <span key={k}><i style={{ background: c }} />{l}</span>)}</div>
+      <div style={{ position: 'relative' }}>
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }} onMouseLeave={() => setHover(null)}
+          onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const x = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(days.length - 1, Math.round(((x - L) / (W - L - R)) * (days.length - 1))))) }}>
+          <defs>{S.map(([k, , c]) => <linearGradient key={k} id={'lg-' + k} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor={c} stopOpacity="0.22" /><stop offset="100%" stopColor={c} stopOpacity="0" /></linearGradient>)}</defs>
+          {[0.25, 0.5, 0.75, 1].map((f) => <g key={f}>
+            <line x1={L} x2={W - R} y1={T + (H - T - B) * (1 - f)} y2={T + (H - T - B) * (1 - f)} stroke="var(--line)" strokeDasharray="2 6" strokeLinecap="round" />
+            <text x={L - 10} y={T + (H - T - B) * (1 - f) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{short(maxM * f)}</text>
+            <text x={W - R + 10} y={T + (H - T - B) * (1 - f) + 4} fontSize="11" fill="var(--muted)">{Math.round(maxL * f)}</text>
+          </g>)}
+          {days.map((d, i) => (i % step === 0 || i === days.length - 1) && <text key={d.date} x={X(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--muted)">{new Date(d.date + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '')}</text>)}
+          {S.map(([k, , c, Y]) => {
+            const pts = days.map((d, i) => [X(i), Y(d[k])])
+            const path = smooth(pts)
+            return <g key={k}>
+              {k !== 'leads' && <path d={`${path} L${X(days.length - 1)},${base} L${X(0)},${base} Z`} fill={`url(#lg-${k})`} />}
+              <path d={path} fill="none" stroke={c} strokeWidth={k === 'leads' ? 2 : 2.6} strokeDasharray={k === 'leads' ? '1 0' : undefined} strokeLinecap="round" strokeLinejoin="round" opacity={k === 'leads' ? 0.9 : 1} />
+            </g>
+          })}
+          {hover != null && <line x1={X(hover)} x2={X(hover)} y1={T} y2={base} stroke="var(--muted)" strokeOpacity="0.35" />}
+          {hover != null && S.map(([k, , c, Y]) => <circle key={k} cx={X(hover)} cy={Y(days[hover][k])} r="5" fill="var(--panel, #fff)" stroke={c} strokeWidth="2.5" />)}
+        </svg>
+        {h && <div className="lc-tip" style={{ left: `${tipLeft}%`, transform: `translateX(${tipLeft > 70 ? '-105%' : '12px'})` }}>
+          <b>{new Date(h.date + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' })}</b>
+          {S.map(([k, l, c, , f]) => <div key={k}><i style={{ background: c }} />{l}<span>{f(h[k])}</span></div>)}
+        </div>}
+      </div>
     </div>
   )
 }
