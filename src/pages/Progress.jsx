@@ -42,22 +42,32 @@ function ConnBars({ items }) {
 }
 
 function Alerts({ icon, color, title, items, onSeen }) {
-  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState(null)
+  const toggle = (e) => {
+    if (pos) return setPos(null)
+    const r = e.currentTarget.getBoundingClientRect(), w = Math.min(380, window.innerWidth - 24)
+    const left = Math.max(12, Math.min(r.right - w, window.innerWidth - w - 12))
+    const below = window.innerHeight - r.bottom > 320
+    setPos({ left, w, ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) })
+  }
+  useEffect(() => { if (!pos) return; const close = () => setPos(null); window.addEventListener('scroll', close, true); window.addEventListener('resize', close); return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close) } }, [pos])
   return (
     <span className="alrt">
-      <button className="alrt-btn" style={{ borderColor: color + '55', background: color + '14' }} onClick={() => setOpen(!open)} title={title}>
+      <button className="alrt-btn" style={{ borderColor: color + '55', background: color + '14' }} onClick={toggle} title={title}>
         <span>{icon}</span><b style={{ color }}>{items.length}</b>
       </button>
-      {open && <>
-        <div className="alrt-bg" onClick={() => setOpen(false)} />
-        <div className="alrt-pop">
-          <div className="row between"><b className="sm">{title}</b><button className="link sm" onClick={() => { onSeen(items.map((x) => x.id)); setOpen(false) }}>✓ Marcar todo leído</button></div>
-          {items.map((x) => (
-            <div key={x.id} className="alrt-item">
-              <a href={x.link} onClick={() => onSeen([x.id])}>{(x.text || '').slice(0, 120)}{(x.text || '').length > 120 ? '…' : ''}</a>
-              <button className="icon-btn" title="Marcar como leído" onClick={() => onSeen([x.id])}>✓</button>
-            </div>
-          ))}
+      {pos && <>
+        <div className="alrt-bg" onClick={() => setPos(null)} />
+        <div className="alrt-pop" style={{ left: pos.left, width: pos.w, top: pos.top, bottom: pos.bottom }}>
+          <div className="alrt-head"><b>{icon} {title}</b><button className="link sm" onClick={() => { onSeen(items.map((x) => x.id)); setPos(null) }}>✓ Marcar todo leído</button></div>
+          <div className="alrt-list">
+            {items.map((x) => (
+              <div key={x.id} className="alrt-item">
+                <a href={x.link} onClick={() => onSeen([x.id])} title={x.text}>{x.text}</a>
+                <button className="alrt-ok" title="Marcar como leído" onClick={() => onSeen([x.id])}>✓</button>
+              </div>
+            ))}
+          </div>
         </div>
       </>}
     </span>
