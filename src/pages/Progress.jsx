@@ -41,6 +41,29 @@ function ConnBars({ items }) {
   )
 }
 
+function Alerts({ icon, color, title, items, onSeen }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <span className="alrt">
+      <button className="alrt-btn" style={{ borderColor: color + '55', background: color + '14' }} onClick={() => setOpen(!open)} title={title}>
+        <span>{icon}</span><b style={{ color }}>{items.length}</b>
+      </button>
+      {open && <>
+        <div className="alrt-bg" onClick={() => setOpen(false)} />
+        <div className="alrt-pop">
+          <div className="row between"><b className="sm">{title}</b><button className="link sm" onClick={() => { onSeen(items.map((x) => x.id)); setOpen(false) }}>✓ Marcar todo leído</button></div>
+          {items.map((x) => (
+            <div key={x.id} className="alrt-item">
+              <a href={x.link} onClick={() => onSeen([x.id])}>{(x.text || '').slice(0, 120)}{(x.text || '').length > 120 ? '…' : ''}</a>
+              <button className="icon-btn" title="Marcar como leído" onClick={() => onSeen([x.id])}>✓</button>
+            </div>
+          ))}
+        </div>
+      </>}
+    </span>
+  )
+}
+
 const daysSince = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)) : null)
 
 /* Estado de cada flujo aplicado: bloque actual, avance, responsables, vencidas. */
@@ -74,6 +97,12 @@ export default function ClientsStatus() {
   const states = flowStates(tasks, clients)
   const clientIds = new Set(view.users.filter((u) => u.role === 'client').map((u) => u.id))
   const conn = useConnections(clients, user.role === 'admin')
+  const [seen, setSeen] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('mf:seen:' + user.id) || '[]')) } catch { return new Set() } })
+  const markSeen = (ids) => setSeen((prev) => {
+    const n = new Set([...prev, ...ids])
+    try { localStorage.setItem('mf:seen:' + user.id, JSON.stringify([...n].slice(-2000))) } catch { /* sin almacenamiento */ }
+    return n
+  })
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
   const rows = clients.map((c) => {
     const open = tasks.filter((t) => t.clientId === c.id && !t.locked && t.status !== 'completada')
@@ -81,7 +110,11 @@ export default function ClientsStatus() {
     const flow = states.find((s) => s.clientId === c.id && s.current)
     const msgs = [...view.comments.filter((m) => m.clientId === c.id && clientIds.has(m.by) && m.at > weekAgo).map((m) => ({ ...m, link: `#/${m.targetType}/${m.targetId}` })),
       ...(view.news || []).filter((n) => n.clientId === c.id && clientIds.has(n.by) && n.at > weekAgo).map((n) => ({ ...n, link: `#/clients/${c.id}` }))].sort((a, b) => b.at.localeCompare(a.at))
-    return { c, open, overdue, flow, msgs }
+    const delivs = view.deliverables.filter((d) => d.clientId === c.id && (d.status === 'cambios' || d.status === 'aprobacion'))
+      .map((d) => ({ id: `d:${d.id}:${d.status}:${(d.history || []).length}`, text: (d.status === 'cambios' ? 'Pidió cambios: ' : 'Falta que apruebe: ') + d.title, link: `#/deliverable/${d.id}`, kind: d.status }))
+      .filter((x) => !seen.has(x.id))
+    const msgs2 = msgs.filter((m) => !seen.has('m:' + m.id)).map((m) => ({ ...m, id: 'm:' + m.id }))
+    return { c, open, overdue, flow, msgs: msgs2, delivs }
   })
   const ads = (c) => c.adsStatus || 'prelaunch'
   // Avance del flujo de 0 a 1 (los que no tienen flujo en curso van al final).
@@ -89,7 +122,7 @@ export default function ClientsStatus() {
   const ADS_ORDER = { paused: 0, prelaunch: 1, running: 2 }
   const CRIT = {
     overdue: ['Vencidas', (a, b) => b.overdue - a.overdue],
-    msgs: ['Comunicados', (a, b) => b.msgs.length - a.msgs.length],
+    msgs: ['Avisos', (a, b) => (b.msgs.length + b.delivs.length) - (a.msgs.length + a.delivs.length)],
     flow: ['Avance del flujo', (a, b) => prog(a) - prog(b)],
     open: ['Tareas abiertas', (a, b) => b.open.length - a.open.length],
     ads: ['Estado de anuncios', (a, b) => ADS_ORDER[ads(a.c)] - ADS_ORDER[ads(b.c)]],
@@ -107,9 +140,9 @@ export default function ClientsStatus() {
     </div>
     <div className="card flush ov-wrap">
       <table className="ov">
-        <thead><tr><th>Cliente</th><th className="l">Conexiones</th><th className="l">Anuncios</th><th className="l">En qué está</th><th>Vencidas</th><th className="l">Comunicados (7 días)</th></tr></thead>
+        <thead><tr><th>Cliente</th><th className="l">Conexiones</th><th className="l">Anuncios</th><th className="l">En qué está</th><th>Vencidas</th><th className="l">Avisos</th></tr></thead>
         <tbody>
-          {rows.map(({ c, open, overdue, flow, msgs }) => (
+          {rows.map(({ c, open, overdue, flow, msgs, delivs }) => (
             <tr key={c.id} onClick={() => go(`#/clients/${c.id}`)}>
               <td><b>{c.name}</b></td>
               <td className="l"><ConnBars items={conn(c)} /></td>
@@ -126,7 +159,12 @@ export default function ClientsStatus() {
                   </div>
                 : <span>{open.length} tareas abiertas</span>}</td>
               <td className={overdue ? 'neg' : ''}>{overdue || '—'}</td>
-              <td className="l">{msgs.length ? <a href={msgs[0].link} onClick={(e) => e.stopPropagation()} title={msgs[0].text}>💬 {msgs[0].text.slice(0, 50)}{msgs[0].text.length > 50 ? '…' : ''}{msgs.length > 1 ? ` (+${msgs.length - 1})` : ''}</a> : <span className="muted">—</span>}</td>
+              <td className="l" onClick={(e) => e.stopPropagation()}>
+                {!msgs.length && !delivs.length ? <span className="muted">—</span> : <span className="row gap-s">
+                  {delivs.length > 0 && <Alerts icon="✏️" color={delivs.some((d) => d.kind === 'cambios') ? '#DC2626' : '#D97706'} title="Anuncios: cambios / por aprobar" items={delivs} onSeen={markSeen} />}
+                  {msgs.length > 0 && <Alerts icon="💬" color="#2563EB" title="Comunicados del cliente (7 días)" items={msgs} onSeen={markSeen} />}
+                </span>}
+              </td>
             </tr>
           ))}
         </tbody>

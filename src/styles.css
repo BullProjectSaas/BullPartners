@@ -520,3 +520,10 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .conn i { width: 12px; height: 16px; border-radius: 3px; background: var(--line); display: inline-block; }
 .conn i.on { background: #22C55E; }
 .conn small { margin-left: 6px; font-weight: 600; }
+
+.alrt { position: relative; display: inline-block; }
+.alrt-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid; border-radius: 999px; padding: 3px 9px; cursor: pointer; font-size: 13px; }
+.alrt-bg { position: fixed; inset: 0; z-index: 40; }
+.alrt-pop { position: absolute; right: 0; top: 110%; z-index: 41; width: 340px; background: var(--panel, #fff); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 10px 12px; display: grid; gap: 6px; text-align: left; }
+.alrt-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.alrt-item a { flex: 1; color: var(--text); }
