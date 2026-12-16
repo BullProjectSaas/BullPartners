@@ -1,7 +1,45 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ADS_STATUS } from '../adsStatus.jsx'
-import { useStore } from '../store.jsx'
+import { useStore, getIntegration, adminApi } from '../store.jsx'
 import { Avatar, Badge, Empty, Progress as Bar, go, today } from '../ui.jsx'
+
+/* Conexiones de cada cliente (planilla, píxel, cuenta publicitaria, token CAPI). Se consulta al script una vez por sesión. */
+const CONN_LS = 'mf:conn'
+let connMem = null
+const connLoad = () => { if (!connMem) { try { connMem = JSON.parse(localStorage.getItem(CONN_LS) || '{}') } catch { connMem = {} } } return connMem }
+const asked = new Set()
+function useConnections(clients, admin) {
+  const [, bump] = useState(0)
+  useEffect(() => {
+    if (!admin) return
+    const todo = clients.filter((c) => c.salesUrl && c.salesKey && !asked.has(c.id))
+    if (!todo.length) return
+    todo.forEach((c) => asked.add(c.id))
+    getIntegration().then((integ) => Promise.all(todo.map((c) => adminApi(integ, { action: 'config', client: c.salesKey }).then((r) => {
+      const m = connLoad(); m[c.id] = { pixel: !!r.config?.pixelId, account: !!r.config?.adAccountId, token: !!r.config?.hasCapiToken }
+      try { localStorage.setItem(CONN_LS, JSON.stringify(m)) } catch { /* sin almacenamiento */ }
+      bump((n) => n + 1)
+    }).catch(() => {})))).catch(() => {})
+  }, [clients.map((c) => c.id + (c.salesUrl ? 1 : 0)).join(), admin]) // eslint-disable-line
+  return (c) => {
+    const k = connLoad()[c.id] || {}, pc = c.pendingConn || {}
+    return [
+      ['Planilla de leads', !!c.salesUrl, c.salesUrl ? 'Conectada' : pc.sheet ? 'Cargada, falta columna Ref u hoja Leads' : 'Sin conectar'],
+      ['Píxel', !!k.pixel, k.pixel ? 'Cargado' : 'Falta el ID del píxel'],
+      ['Cuenta publicitaria', !!(k.account || c.adAccountId), (k.account || c.adAccountId) ? 'Vinculada' : 'Sin cuenta publicitaria'],
+      ['Token de conversiones (CAPI)', !!k.token, k.token ? 'Cargado' : 'Falta el token'],
+    ]
+  }
+}
+function ConnBars({ items }) {
+  const ok = items.every((x) => x[1])
+  return (
+    <span className="conn" title={items.map(([l, v, t]) => `${v ? '✓' : '✗'} ${l}: ${t}`).join('\n')}>
+      {items.map(([l, v]) => <i key={l} className={v ? 'on' : ''} />)}
+      {ok ? <small style={{ color: '#16A34A' }}>Todo OK</small> : <small className="muted">{items.filter((x) => x[1]).length}/4</small>}
+    </span>
+  )
+}
 
 const daysSince = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)) : null)
 
@@ -35,6 +73,7 @@ export default function ClientsStatus() {
   const tasks = view.allTasks || view.tasks
   const states = flowStates(tasks, clients)
   const clientIds = new Set(view.users.filter((u) => u.role === 'client').map((u) => u.id))
+  const conn = useConnections(clients, user.role === 'admin')
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
   const rows = clients.map((c) => {
     const open = tasks.filter((t) => t.clientId === c.id && !t.locked && t.status !== 'completada')
@@ -68,11 +107,12 @@ export default function ClientsStatus() {
     </div>
     <div className="card flush ov-wrap">
       <table className="ov">
-        <thead><tr><th>Cliente</th><th className="l">Anuncios</th><th className="l">En qué está</th><th>Vencidas</th><th className="l">Comunicados (7 días)</th></tr></thead>
+        <thead><tr><th>Cliente</th><th className="l">Conexiones</th><th className="l">Anuncios</th><th className="l">En qué está</th><th>Vencidas</th><th className="l">Comunicados (7 días)</th></tr></thead>
         <tbody>
           {rows.map(({ c, open, overdue, flow, msgs }) => (
             <tr key={c.id} onClick={() => go(`#/clients/${c.id}`)}>
               <td><b>{c.name}</b></td>
+              <td className="l"><ConnBars items={conn(c)} /></td>
               <td className="l" onClick={(e) => e.stopPropagation()}>
                 {user.role === 'admin'
                   ? <select className="sm" value={ads(c)} style={{ color: ADS_STATUS[ads(c)].color, fontWeight: 600 }} onChange={(e) => actions.setAdsStatus(c.id, e.target.value, null)}>{Object.entries(ADS_STATUS).map(([k, s]) => <option key={k} value={k}>{s.icon} {s.label}</option>)}</select>

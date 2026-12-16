@@ -515,3 +515,8 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .adc-bar.thin { height: 6px; opacity: .85; }
 .adc-roas { text-align: center; font-weight: 700; font-size: 13px; border-radius: 999px; padding: 4px 0; }
 @media (max-width: 640px) { .adc-row { grid-template-columns: 1fr 56px; } .adc-bars { grid-column: 1 / -1; grid-row: 2; } }
+
+.conn { display: inline-flex; align-items: center; gap: 3px; cursor: help; }
+.conn i { width: 12px; height: 16px; border-radius: 3px; background: var(--line); display: inline-block; }
+.conn i.on { background: #22C55E; }
+.conn small { margin-left: 6px; font-weight: 600; }
