@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { initializeAuth, connectAuthEmulator, indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence } from 'firebase/auth'
-import { initializeFirestore, persistentLocalCache, persistentSingleTabManager, memoryLocalCache, connectFirestoreEmulator } from 'firebase/firestore'
+import { initializeFirestore, memoryLocalCache, connectFirestoreEmulator } from 'firebase/firestore'
 
 // Config pública del SDK web (no es secreta: la seguridad la dan las reglas de Firestore).
 export const firebaseConfig = {
@@ -15,10 +15,16 @@ export const firebaseConfig = {
 export const app = initializeApp(firebaseConfig)
 // Sesión recordada en el dispositivo hasta que la persona toque "Salir".
 export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
-// Copia local de los datos: la app abre al instante con lo último visto y se sincroniza por detrás.
-let cache
-try { cache = persistentLocalCache({ tabManager: persistentSingleTabManager({ forceOwnership: false }) }) } catch { cache = memoryLocalCache() }
-export const fs = initializeFirestore(app, { localCache: import.meta.env.VITE_EMULATOR ? memoryLocalCache() : cache })
+// Datos en memoria: la copia local en IndexedDB del SDK fallaba con "INTERNAL ASSERTION FAILED"
+// y dejaba la app trabada. La apertura rápida la dan los cachés propios de la app.
+export const fs = initializeFirestore(app, { localCache: memoryLocalCache() })
+// Borra (una sola vez) la copia vieja que quedó guardada en el navegador.
+try {
+  if (!localStorage.getItem('mf:fsclean')) {
+    indexedDB.databases?.().then((dbs) => dbs.filter((d) => d.name?.startsWith('firestore/')).forEach((d) => indexedDB.deleteDatabase(d.name)))
+    localStorage.setItem('mf:fsclean', '1')
+  }
+} catch { /* sin almacenamiento */ }
 // App secundaria: crea usuarios nuevos sin cerrar la sesión del admin.
 export const auth2 = initializeAuth(initializeApp(firebaseConfig, 'secondary'), { persistence: inMemoryPersistence })
 
