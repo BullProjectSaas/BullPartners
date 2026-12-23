@@ -38,7 +38,7 @@ async function loadClient(client, range, stale) {
   )
   // costo por lead por día (para la tendencia)
   const byDay = {}
-  for (const d of sum.daily) { const x = (byDay[d.date] ||= { spend: 0, leads: 0 }); x.spend += d.spend; x.leads += d.leads }
+  for (const d of sum.daily) { const x = (byDay[d.date] ||= { spend: 0, leads: 0 }); x.spend += d.spend; x.leads += d.metaLeads != null ? d.metaLeads : d.leads }
   const days = []
   for (let x = new Date(range.since + 'T12:00:00'); ymd(x) <= range.until; x.setDate(x.getDate() + 1)) {
     const k = ymd(x), v = byDay[k] || { spend: 0, leads: 0 }

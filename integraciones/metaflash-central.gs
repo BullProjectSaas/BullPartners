@@ -45,7 +45,7 @@ function doGet(e) {
     if (p.action === 'rows') return mfOut_(mfFilas_(mfRango_(p)))
     // Lectura general de Meta (solo GET y solo dentro de la cuenta publicitaria de este cliente).
     if (p.action === 'meta') return mfOut_(mfMeta_(p.path))
-    if (p.action === 'spend') { var rg = mfRango_(p); var sp = mfInversion_(rg.since, rg.until); return mfOut_({ hasSpend: !!sp.rows, rows: sp.rows || [], daily: sp.daily || [], error: sp.error || null }) }
+    if (p.action === 'spend') { var rg = mfRango_(p); var sp = mfInversion_(rg.since, rg.until); return mfOut_({ hasSpend: !!sp.rows, rows: sp.rows || [], daily: sp.daily || [], withActions: true, error: sp.error || null }) }
     if (p.action === 'capi') return mfOut_(mfConLock_(function () { return mfReenviar_(p.ref) }))
     if (p.action === 'qualify') return mfOut_(mfConLock_(function () { return mfCalificar_(p.ref, p.label, p.undo === '1') }))
     return mfOut_({ error: 'Acción desconocida' })
@@ -428,8 +428,8 @@ function mfInversion_(since, until) {
   var out
   try {
     out = {
-      rows: traer(base + '&level=ad&fields=campaign_name,adset_name,ad_name,spend,impressions,clicks'),
-      daily: traer(base + '&level=campaign&time_increment=1&fields=campaign_name,spend'),
+      rows: traer(base + '&level=ad&fields=campaign_name,adset_name,ad_name,spend,impressions,clicks,actions'),
+      daily: traer(base + '&level=campaign&time_increment=1&fields=campaign_name,spend,actions'),
     }
   } catch (err) {
     return { error: String(err && err.message || err) }

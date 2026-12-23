@@ -34,7 +34,7 @@ function kpis(sum) {
   const t = sum.total, spend = t.spend || 0
   return {
     spend: sum.hasSpend ? spend : null, invest: spend, leads: t.leads, qualified: t.qualified, sales: t.sales, revenue: t.revenue,
-    cpl: t.cpl, qRate: t.leads ? t.qualified / t.leads : null, closeRate: t.closeRate,
+    metaLeads: t.metaLeads ?? null, cpl: t.cpl, qRate: t.leads ? t.qualified / t.leads : null, closeRate: t.closeRate,
     ticket: t.sales ? t.revenue / t.sales : null,
     cac: sum.hasSpend && t.sales ? spend / t.sales : null,
     roas: t.roas, avgDays: t.avgDays,
@@ -47,7 +47,8 @@ const days = (v) => (v == null ? '—' : v < 1 ? 'mismo día' : Math.round(v) + 
 const ROWS = [
   ['spend', 'Inversión en anuncios', fmtMoney, null, 'Lo gastado en Meta Ads'],
   ['leads', 'Leads', (v) => v, true],
-  ['cpl', 'Costo por lead (CPL)', fmtMoney, false],
+  ['metaLeads', 'Leads según Meta', (v) => v, true, 'Los que cuenta Meta: no incluye pruebas cargadas a mano en la landing'],
+  ['cpl', 'Costo por lead (CPL)', fmtMoney, false, 'Inversión / leads según Meta'],
   ['qRate', '% de leads calificados', pct, true],
   ['sales', 'Ventas', (v) => v, true],
   ['closeRate', 'Tasa de cierre', pct, true, 'Ventas / leads'],

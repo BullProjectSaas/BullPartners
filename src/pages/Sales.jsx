@@ -190,7 +190,7 @@ export default function SalesPage() {
         {staff && sum?.metaError && <div className="callout warn mb">{sum.metaError}</div>}
         <div className="stats4 card mb">
           {sum?.hasSpend && <Stat label="Inversión" value={fmtMoney(t.spend)} />}
-          <Stat label="Leads" value={t ? t.leads : '…'} sub={sum?.hasSpend && t.cpl != null ? `${fmtMoney(t.cpl)} por lead` : null} />
+          <Stat label="Leads" value={t ? t.leads : '…'} sub={sum?.hasSpend && t.cpl != null ? `${fmtMoney(t.cpl)} por lead${sum.metaLeads ? ` · Meta: ${t.metaLeads || 0}` : ''}` : null} />
           <Stat label={client.qualifyLabel?.trim() || 'Calificados'} value={t ? t.qualified || 0 : '…'} color="#7C3AED" sub={sum?.hasSpend && t?.cpq != null ? `${fmtMoney(t.cpq)} c/u` : null} />
           <Stat label="Ventas" value={t ? t.sales : '…'} color="#16A34A" sub={sum?.hasSpend && t.cps != null ? `${fmtMoney(t.cps)} por venta` : null} />
           <Stat label="Facturación" value={t ? fmtMoney(t.revenue) : '…'} />
@@ -273,11 +273,13 @@ function recalcTotal(sum, isOn) {
   for (const c of sum.campaigns.filter((c) => isOn(c.campaign))) {
     t.leads += c.leads; t.qualified += c.qualified || 0; t.sales += c.sales; t.revenue += c.revenue
     if (sum.hasSpend) t.spend += c.spend || 0
+    if (sum.metaLeads) t.metaLeads = (t.metaLeads || 0) + (c.metaLeads || 0)
     if (c.avgDays != null) { days += c.avgDays * c.sales; dn += c.sales }
   }
   t.closeRate = t.leads ? t.sales / t.leads : null
   t.roas = t.spend ? t.revenue / t.spend : null
-  t.cpl = t.spend != null && t.leads ? t.spend / t.leads : null
+  const ld = sum.metaLeads ? t.metaLeads || 0 : t.leads
+  t.cpl = t.spend != null && ld ? t.spend / ld : null
   t.cps = t.spend != null && t.sales ? t.spend / t.sales : null
   t.cpq = t.spend != null && t.qualified ? t.spend / t.qualified : null
   t.avgDays = dn ? days / dn : null
@@ -307,7 +309,7 @@ function PinsPanel({ client, pins, daily, range, sel, setSel, fromPin, aroundPin
   const [adding, setAdding] = useState(false)
   const [f, setF] = useState({ date: ymd(new Date()), text: '' })
   const visible = pins.filter((p) => p.date >= range.since && p.date <= range.until)
-  const agg = (list) => list.reduce((a, d) => ({ spend: a.spend + (d.spend || 0), leads: a.leads + (d.leads || 0), sales: a.sales + (d.sales || 0), revenue: a.revenue + (d.revenue || 0) }), { spend: 0, leads: 0, sales: 0, revenue: 0 })
+  const agg = (list) => list.reduce((a, d) => ({ spend: a.spend + (d.spend || 0), leads: a.leads + (d.metaLeads != null ? d.metaLeads : d.leads || 0), sales: a.sales + (d.sales || 0), revenue: a.revenue + (d.revenue || 0) }), { spend: 0, leads: 0, sales: 0, revenue: 0 })
   const cmp = sel && sel.date > range.since && sel.date <= range.until ? (() => {
     const days = (a, b) => Math.max(1, Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000) + 1)
     const before = agg(daily.filter((d) => d.date < sel.date)), after = agg(daily.filter((d) => d.date >= sel.date))
