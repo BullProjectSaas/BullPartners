@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ADS_STATUS } from '../adsStatus.jsx'
-import { useStore, getIntegration, adminApi } from '../store.jsx'
+import { useStore, getIntegration, adminApi, getPendingSecret } from '../store.jsx'
 import { Avatar, Badge, Empty, Progress as Bar, go, today } from '../ui.jsx'
 
 /* Conexiones de cada cliente (planilla, píxel, cuenta publicitaria, token CAPI). Se consulta al script una vez por sesión. */
@@ -21,22 +21,36 @@ function useConnections(clients, admin) {
       bump((n) => n + 1)
     }).catch(() => {})))).catch(() => {})
   }, [clients.map((c) => c.id + (c.salesUrl ? 1 : 0)).join(), admin]) // eslint-disable-line
+  // Clientes sin planilla conectada todavía: el token queda guardado aparte hasta conectarla.
+  useEffect(() => {
+    if (!admin) return
+    const todo = clients.filter((c) => !c.salesUrl && c.salesKey && !asked.has('p' + c.id))
+    todo.forEach((c) => {
+      asked.add('p' + c.id)
+      getPendingSecret(c.salesKey).then((sec) => {
+        const m = connLoad(); m['p' + c.id] = { token: !!sec?.capi }
+        try { localStorage.setItem(CONN_LS, JSON.stringify(m)) } catch { /* sin almacenamiento */ }
+        bump((n) => n + 1)
+      }).catch(() => {})
+    })
+  }, [clients.map((c) => c.id + (c.salesUrl ? 1 : 0)).join(), admin]) // eslint-disable-line
   return (c) => {
-    const k = connLoad()[c.id] || {}, pc = c.pendingConn || {}
+    const k = (c.salesUrl ? connLoad()[c.id] : connLoad()['p' + c.id]) || {}, pc = c.pendingConn || {}
+    const pixel = !!(k.pixel || (!c.salesUrl && pc.pixel)), account = !!(k.account || c.adAccountId || pc.account)
     return [
-      ['Planilla de leads', !!c.salesUrl, c.salesUrl ? 'Conectada' : pc.sheet ? 'Cargada, falta columna Ref u hoja Leads' : 'Sin conectar'],
-      ['Píxel', !!k.pixel, k.pixel ? 'Cargado' : 'Falta el ID del píxel'],
-      ['Cuenta publicitaria', !!(k.account || c.adAccountId), (k.account || c.adAccountId) ? 'Vinculada' : 'Sin cuenta publicitaria'],
+      ['Planilla de leads', c.salesUrl ? true : pc.sheet ? 'half' : false, c.salesUrl ? 'Conectada' : pc.sheet ? 'Cargada, pero todavía no se pudo conectar: revisá que tenga la hoja "Leads" y la columna "Ref"' : 'Sin conectar'],
+      ['Píxel', pixel, pixel ? 'Cargado' : 'Falta el ID del píxel'],
+      ['Cuenta publicitaria', account, account ? 'Vinculada' : 'Sin cuenta publicitaria'],
       ['Token de conversiones (CAPI)', !!k.token, k.token ? 'Cargado' : 'Falta el token'],
     ]
   }
 }
 function ConnBars({ items }) {
-  const ok = items.every((x) => x[1])
+  const ok = items.every((x) => x[1] === true)
   return (
-    <span className="conn" title={items.map(([l, v, t]) => `${v ? '✓' : '✗'} ${l}: ${t}`).join('\n')}>
-      {items.map(([l, v]) => <i key={l} className={v ? 'on' : ''} />)}
-      {ok ? <small style={{ color: '#16A34A' }}>Todo OK</small> : <small className="muted">{items.filter((x) => x[1]).length}/4</small>}
+    <span className="conn" title={items.map(([l, v, t]) => `${v === true ? '✓' : v ? '◐' : '✗'} ${l}: ${t}`).join('\n')}>
+      {items.map(([l, v]) => <i key={l} className={v === true ? 'on' : v ? 'half' : ''} />)}
+      {ok ? <small style={{ color: '#16A34A' }}>Todo OK</small> : <small className="muted">{items.filter((x) => x[1] === true).length}/4</small>}
     </span>
   )
 }
