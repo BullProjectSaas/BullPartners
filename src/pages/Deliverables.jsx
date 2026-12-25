@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useStore, DELIV_STATUS, monthKey, monthLabel, addMonths } from '../store.jsx'
+import { useStore, DELIV_STATUS, monthKey, monthLabel, addMonths, loadBlob } from '../store.jsx'
 import { Modal, Field, DelivBadge, Comments, Empty, readFile, fmtDateTime, go, Tabs, Badge, useSrc, VideoEmbed, embedUrl } from '../ui.jsx'
 
 const ACTION_LABEL = { created: 'Creado', sent: 'Enviado a aprobación', approved: 'Aprobado', changes: 'Cambios solicitados', version: 'Nueva versión', reopened: 'Volvió a revisión' }
@@ -217,11 +217,40 @@ export function BulkModal({ defaults = {}, onClose }) {
   )
 }
 
-export function DelivCard({ d, showClient }) {
+/* Descarga de piezas: Drive (foto o video) o imágenes subidas a la app. Los guiones no se descargan. */
+const driveId = (u = '') => (u.match(/drive\.google\.com\/file\/d\/([^/?#]+)/) || u.match(/[?&]id=([^&#]+)/) || [])[1]
+export const canDownload = (d) => {
+  const v = d.versions[d.versions.length - 1]
+  return d.type !== 'guion' && !!v && (v.url?.startsWith('file:') || (v.mediaType === 'link' && !!driveId(v.url)))
+}
+async function downloadPieces(list) {
+  let skipped = 0
+  for (const d of list) {
+    const v = d.versions[d.versions.length - 1]
+    if (v?.url?.startsWith('file:')) {
+      const url = await loadBlob(v.url.slice(5)).catch(() => null)
+      if (!url) { skipped++; continue }
+      const a = document.createElement('a'); a.href = url; a.download = `${d.title}.${(url.match(/^data:\w+\/(\w+)/) || [])[1]?.replace('jpeg', 'jpg') || 'jpg'}`
+      document.body.appendChild(a); a.click(); a.remove()
+    } else if (driveId(v?.url)) {
+      // Descarga directa de Drive: la respuesta es un archivo, así que el navegador lo baja sin salir de la app
+      // (confirm=t evita el aviso de "no se pudo analizar" de los videos pesados).
+      const a = document.createElement('a')
+      a.href = `https://drive.usercontent.google.com/download?id=${driveId(v.url)}&export=download&confirm=t`
+      document.body.appendChild(a); a.click(); a.remove()
+    } else { skipped++; continue }
+    await new Promise((r) => setTimeout(r, 1500))
+  }
+  return skipped
+}
+
+export function DelivCard({ d, showClient, picking, picked, onPick }) {
   const { view } = useStore()
   const v = d.versions[d.versions.length - 1]
+  const ok = picking && canDownload(d)
   return (
-    <button className="dcard" onClick={() => go(`#/deliverable/${d.id}`)}>
+    <button className={'dcard' + (picked ? ' picked' : '') + (picking && !ok ? ' dim' : '')} onClick={() => (picking ? ok && onPick(d.id) : go(`#/deliverable/${d.id}`))}>
+      {picking && ok && <span className={'dpick' + (picked ? ' on' : '')}>{picked ? '✓' : ''}</span>}
       <div className="dthumb">
         {d.type === 'guion' ? <p>{v?.content?.slice(0, 140)}</p> : <Thumb v={v} />}
       </div>
@@ -241,6 +270,9 @@ export default function ApprovalsPage({ clientId, embedded }) {
   const [type, setType] = useState('all')
   const [creating, setCreating] = useState(false)
   const [bulk, setBulk] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState([])
+  const [dl, setDl] = useState('')
   let list = view.deliverables
   if (clientId) list = list.filter((d) => d.clientId === clientId)
   if (type !== 'all') list = list.filter((d) => d.type === type)
@@ -257,9 +289,24 @@ export default function ApprovalsPage({ clientId, embedded }) {
       <div className="toolbar">
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
         <select value={type} onChange={(e) => setType(e.target.value)}><option value="all">Guiones y creatividades</option><option value="guion">Solo guiones</option><option value="creatividad">Solo creatividades</option></select>
+        {staff && !picking && <button className="btn sm" onClick={() => { setPicking(true); setPicked([]); setDl('') }}>⬇ Descargar</button>}
         {embedded && staff && <><button className="btn sm" onClick={() => setBulk(true)}>⧉ En lote</button><button className="btn primary sm" onClick={() => setCreating(true)}>+ Entregable</button></>}
       </div>
-      {shown.length ? <div className="dgrid">{shown.map((d) => <DelivCard key={d.id} d={d} showClient={staff && !clientId} />)}</div>
+      {picking && (() => {
+        const avail = shown.filter(canDownload)
+        return <div className="pickbar">
+          <b>{picked.length} seleccionada{picked.length === 1 ? '' : 's'}</b>
+          <button className="link sm" onClick={() => setPicked(picked.length === avail.length ? [] : avail.map((d) => d.id))}>{picked.length === avail.length && avail.length ? 'Quitar todas' : `Seleccionar todas (${avail.length})`}</button>
+          <span className="muted sm grow">{dl || 'Solo fotos y videos (de Drive o subidos a la app). Los guiones no se descargan.'}</span>
+          <button className="btn sm ghost" onClick={() => { setPicking(false); setPicked([]) }}>Cancelar</button>
+          <button className="btn sm primary" disabled={!picked.length || dl.startsWith('Descargando')} onClick={async () => {
+            setDl(`Descargando ${picked.length}… si el navegador pregunta, permití descargas múltiples.`)
+            const skipped = await downloadPieces(shown.filter((d) => picked.includes(d.id)))
+            setDl(skipped ? `Listo. ${skipped} no se pudieron descargar.` : '✓ Listo: revisá tu carpeta de Descargas.')
+          }}>⬇ Descargar {picked.length || ''}</button>
+        </div>
+      })()}
+      {shown.length ? <div className="dgrid">{shown.map((d) => <DelivCard key={d.id} d={d} showClient={staff && !clientId} picking={picking} picked={picked.includes(d.id)} onPick={(id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))} />)}</div>
         : <Empty icon="🎉" title={tab === 'pending' ? 'No tenés nada pendiente de aprobar' : 'Nada por acá'} />}
       {creating && <DeliverableModal defaults={clientId ? { clientId } : {}} onClose={() => setCreating(false)} />}
       {bulk && <BulkModal defaults={clientId ? { clientId } : {}} onClose={() => setBulk(false)} />}
