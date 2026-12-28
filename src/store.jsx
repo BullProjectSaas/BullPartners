@@ -16,7 +16,25 @@ export async function getIntegration() {
   const s = await getDoc(doc(fs, 'meta', 'integration'))
   return s.exists() ? s.data() : { url: '', adminKey: '' }
 }
-export const saveIntegration = (v) => setDoc(doc(fs, 'meta', 'integration'), v)
+export const saveIntegration = (v) => setDoc(doc(fs, 'meta', 'integration'), v).then(() => setDoc(doc(fs, 'meta', 'public'), { scriptUrl: v.url || '' }))
+/* URL del script central para cosas que puede pedir cualquier usuario (por ahora: mails de menciones). */
+let publicUrl = null
+async function scriptUrlPublic() {
+  if (publicUrl) return publicUrl
+  const s = await getDoc(doc(fs, 'meta', 'public')).catch(() => null)
+  publicUrl = s?.exists() ? s.data().scriptUrl : ''
+  return publicUrl
+}
+/* Mail a las personas arrobadas (lo manda el script con Gmail; si falla, queda igual el aviso en la campanita). */
+export async function sendMentionMails(emails, text, title, link) {
+  try {
+    const base = await scriptUrlPublic()
+    if (!base || !emails.length || !auth.currentUser) return
+    const t = await auth.currentUser.getIdToken()
+    const q = new URLSearchParams({ action: 'mention', t, to: emails.join(','), text: text.slice(0, 800), title: (title || '').slice(0, 120), path: link.replace(/^#/, '') })
+    await fetch(`${base}?${q}`, { redirect: 'follow' })
+  } catch (e) { console.warn('mail de mención:', e.message) }
+}
 /* Token de CAPI guardado hasta que el cliente tenga planilla (solo admins lo pueden leer). */
 export const getPendingSecret = async (key) => { const s = await getDoc(doc(fs, 'clientSecrets', key)); return s.exists() ? s.data() : null }
 export const savePendingSecret = (key, v) => setDoc(doc(fs, 'clientSecrets', key), v)
@@ -322,6 +340,16 @@ export function StoreProvider({ children }) {
     }
     return () => unsubs.forEach((u) => u())
   }, [profile?.id, profile?.role, profile?.clientId]) // eslint-disable-line
+
+  // El admin publica la URL del script para que todos puedan pedir los mails de menciones.
+  useEffect(() => {
+    if (profile?.role !== 'admin') return
+    getIntegration().then(async (i) => {
+      if (!i.url) return
+      const cur = await getDoc(doc(fs, 'meta', 'public')).catch(() => null)
+      if (cur?.data()?.scriptUrl !== i.url) await setDoc(doc(fs, 'meta', 'public'), { scriptUrl: i.url })
+    }).catch(() => {})
+  }, [profile?.role])
 
   // Mantenimiento en segundo plano: archivos viejos a "blobs" y limpieza de avisos viejos ya leídos.
   const filesN = db.files.length
@@ -818,6 +846,8 @@ function buildActions(mutate, getUser, getDb) {
           : [target?.assigneeId, ...(internal ? [] : clientUsers(db, clientId)), ...staffFor(db, clientId)]
         const ok = (r) => { const ru = db.users.find((x) => x.id === r); return ru && !(internal && ru.role === 'client') }
         notify(db, mentions.filter(ok), `${u.name} te mencionó en "${target?.title}"`, link)
+        const mailTo = mentions.filter(ok).map((r) => db.users.find((x) => x.id === r)?.email || r).filter((e) => e.includes('@'))
+        if (mailTo.length) setTimeout(() => sendMentionMails(mailTo, text, target?.title, link), 0)
         notify(db, recipients.filter((r) => ok(r) && !mentions.includes(r)), `${u.name} comentó en "${target?.title}"`, link)
       })
     },

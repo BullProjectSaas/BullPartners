@@ -22,6 +22,8 @@ function doGet(e) {
   var p = (e && e.parameter) || {}
   try {
     var esAdmin = String(MF_SETTINGS.ADMIN_KEY).length >= 8 && !/^PEGAR/.test(MF_SETTINGS.ADMIN_KEY) && p.admin === MF_SETTINGS.ADMIN_KEY
+    // --- Mail de menciones (@): lo pide cualquier usuario logueado en MetaFlash ---
+    if (p.action === 'mention') return mfOut_(mfMencion_(p))
     // --- Acciones de administración (desde MetaFlash, solo el equipo) ---
     if (p.admin != null) {
       if (!esAdmin) return mfOut_({ error: 'Clave de administrador incorrecta.' })
@@ -515,4 +517,57 @@ function mfEnviarEvento_(t, row, lead, eventName, eventId, customData) {
 /* Para probar desde el editor: elegí esta función y tocá Ejecutar. */
 function mfProbar() {
   Logger.log(JSON.stringify(mfResumen_(mfRango_({})).total))
+}
+
+
+/* ===================== Mails de menciones (@) ===================== */
+var MF_APP_URL = 'https://app.sociosdetoros.com/'
+var MF_FB_API_KEY = 'AIzaSyDXX7LN9xM9UP4U8G-aBAGu7a9ySF-0KZM' // clave pública del SDK web de Firebase (no es secreta)
+var MF_FB_PROJECT = 'metaflash-bull'
+
+// Ejecutala una vez desde el editor (▶) para darle permiso al script de mandar mails.
+function mfAutorizarMail() {
+  MailApp.sendEmail(Session.getActiveUser().getEmail(), 'MetaFlash: mails de menciones activados', 'Listo: cuando alguien arrobe a una persona en MetaFlash, le va a llegar un mail.')
+}
+
+function mfEsc_(s) { return String(s || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] }) }
+
+function mfMencion_(p) {
+  // 1) Quién lo pide: se verifica la sesión de Firebase (no se puede falsificar).
+  var r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + MF_FB_API_KEY, {
+    method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: String(p.t || '') }), muteHttpExceptions: true })
+  var who = r.getResponseCode() === 200 ? (JSON.parse(r.getContentText()).users || [])[0] : null
+  if (!who || !who.email) return { error: 'Sesión no válida.' }
+  var sender = String(who.email).toLowerCase()
+  // 2) Límite: 80 mails por persona por día.
+  var cache = CacheService.getScriptCache(), ck = 'mn:' + Utilities.formatDate(new Date(), 'GMT', 'yyyyMMdd') + ':' + sender
+  var used = Number(cache.get(ck) || 0)
+  var to = String(p.to || '').toLowerCase().split(',').map(function (x) { return x.trim() }).filter(Boolean).slice(0, 10)
+  if (used + to.length > 80) return { error: 'Se alcanzó el límite diario de mails.' }
+  // 3) Cada destinatario tiene que ser un usuario de MetaFlash que quien escribe puede ver (lo controlan las reglas de Firestore).
+  var leer = function (email) {
+    var res = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + MF_FB_PROJECT + '/databases/(default)/documents/users/' + encodeURIComponent(email),
+      { headers: { Authorization: 'Bearer ' + p.t }, muteHttpExceptions: true })
+    if (res.getResponseCode() !== 200) return null
+    var f = JSON.parse(res.getContentText()).fields || {}
+    return { name: (f.name && f.name.stringValue) || email, email: (f.email && f.email.stringValue) || email }
+  }
+  var yo = leer(sender) || { name: sender }
+  var path = /^\/[\w\/-]{1,80}$/.test(String(p.path || '')) ? p.path : '/'
+  var texto = String(p.text || '').slice(0, 800), titulo = String(p.title || '').slice(0, 120)
+  var enviados = 0
+  to.forEach(function (email) {
+    if (email === sender) return
+    var u = leer(email)
+    if (!u || !/@/.test(u.email)) return
+    var html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0F172A">' +
+      '<p style="font-size:15px"><b>' + mfEsc_(yo.name) + '</b> te mencionó' + (titulo ? ' en <b>“' + mfEsc_(titulo) + '”</b>' : '') + ':</p>' +
+      '<div style="background:#F1F5F9;border-radius:10px;padding:14px 16px;font-size:14px;white-space:pre-wrap">' + mfEsc_(texto) + '</div>' +
+      '<p style="margin:22px 0"><a href="' + MF_APP_URL + '#' + path + '" style="background:#1B2F4E;color:#fff;text-decoration:none;padding:11px 18px;border-radius:8px;font-weight:bold">Ver en MetaFlash</a></p>' +
+      '<p style="color:#64748B;font-size:12px">Te llegó porque alguien te arrobó en MetaFlash · Bull Partners.</p></div>'
+    MailApp.sendEmail({ to: u.email, subject: yo.name + ' te mencionó en MetaFlash' + (titulo ? ': ' + titulo : ''), htmlBody: html, name: 'MetaFlash', replyTo: sender })
+    enviados++
+  })
+  cache.put(ck, String(used + enviados), 86400)
+  return { ok: true, sent: enviados }
 }

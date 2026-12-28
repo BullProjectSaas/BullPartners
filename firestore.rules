@@ -92,6 +92,10 @@ service cloud.firestore {
     match /pins/{id} {
       allow read, write: if admin();
     }
+    match /meta/public {
+      allow read: if signed();
+      allow write: if admin();
+    }
     match /meta/integration {
       allow read, write: if admin();
     }
