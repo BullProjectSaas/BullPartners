@@ -807,9 +807,9 @@ function buildActions(mutate, getUser, getDb) {
     toggleFileShared(id) { mutate((db) => { const f = db.files.find((x) => x.id === id); f.shared = !f.shared }) },
     deleteFile(id) { blobCache.delete(id); deleteDoc(doc(fs, 'blobs', id)).catch(() => {}); mutate((db) => { db.files = db.files.filter((f) => f.id !== id) }) },
     /* Comentarios */
-    addComment(targetType, targetId, clientId, text, internal, mentions = []) {
+    addComment(targetType, targetId, clientId, text, internal, mentions = [], files = []) {
       mutate((db) => {
-        db.comments.push({ id: uid(), targetType, targetId, clientId, text, by: me(), at: now(), internal: !!internal, ...(mentions.length ? { mentions } : {}) })
+        db.comments.push({ id: uid(), targetType, targetId, clientId, text, by: me(), at: now(), internal: !!internal, ...(mentions.length ? { mentions } : {}), ...(files.length ? { files } : {}) })
         const u = getUser()
         const target = targetType === 'task' ? db.tasks.find((t) => t.id === targetId) : db.deliverables.find((d) => d.id === targetId)
         const link = `#/${targetType}/${targetId}`

@@ -1,21 +1,50 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore, DELIV_STATUS, monthKey, monthLabel, addMonths, loadBlob } from '../store.jsx'
 import { Modal, Field, DelivBadge, Comments, Empty, readFile, fmtDateTime, go, Tabs, Badge, useSrc, VideoEmbed, embedUrl } from '../ui.jsx'
 
 const ACTION_LABEL = { created: 'Creado', sent: 'Enviado a aprobación', approved: 'Aprobado', changes: 'Cambios solicitados', version: 'Nueva versión', reopened: 'Volvió a revisión' }
 
+/* Vista previa de una landing dentro de la app, en celular o computadora. */
+function LandingPreview({ url }) {
+  const [dev, setDev] = useState('mobile')
+  const [k, setK] = useState(0.6)
+  const box = useRef(null)
+  useEffect(() => {
+    if (dev !== 'desktop' || !box.current) return
+    const ro = new ResizeObserver(([e]) => setK(e.contentRect.width / 1280))
+    ro.observe(box.current)
+    return () => ro.disconnect()
+  }, [dev])
+  const href = /^https?:\/\//.test(url) ? url : 'https://' + url
+  return (
+    <div className="lp">
+      <div className="lp-bar">
+        <div className="seg">{[['mobile', '📱 Celular'], ['desktop', '💻 Computadora']].map(([k, l]) => <button key={k} className={dev === k ? 'on' : ''} onClick={() => setDev(k)}>{l}</button>)}</div>
+        <a className="link sm ellip" href={href} target="_blank" rel="noreferrer">{href.replace(/^https?:\/\//, '')} ↗</a>
+      </div>
+      <div className={'lp-stage ' + dev}>
+        {dev === 'mobile'
+          ? <div className="lp-phone"><iframe src={href} title="Landing" /></div>
+          : <div className="lp-desk" ref={box}><iframe src={href} title="Landing" style={{ transform: `scale(${k})`, height: 640 / k }} /></div>}
+      </div>
+      <p className="muted sm">¿No carga o se ve en blanco? <a href={href} target="_blank" rel="noreferrer">Abrila en otra pestaña</a>. Para marcar algo puntual, sacá una captura y adjuntala en el comentario (📎 o pegándola con Ctrl+V).</p>
+    </div>
+  )
+}
+
 function Media({ v }) {
   const src = useSrc(v?.url)
   if (!v) return null
   if (v.content != null) return <div className="script">{v.content}</div>
+  if (v.mediaType === 'landing') return <LandingPreview url={v.url} />
   if (v.mediaType === 'link') return <VideoEmbed url={v.url} vertical />
   if (v.mediaType === 'video') return <video className="media" src={src} controls />
   return <img className="media" src={src} alt="" />
 }
 // En las listas no se descarga nada: la pieza se carga recién al abrir el anuncio.
 function Thumb({ v }) {
-  const icon = v?.mediaType === 'video' ? '🎬' : v?.mediaType === 'link' ? '🔗' : '🖼'
-  const txt = v?.mediaType === 'video' ? 'Video' : v?.mediaType === 'link' ? 'Pieza en link' : 'Imagen'
+  const icon = v?.mediaType === 'landing' ? '🌐' : v?.mediaType === 'video' ? '🎬' : v?.mediaType === 'link' ? '🔗' : '🖼'
+  const txt = v?.mediaType === 'landing' ? 'Landing page' : v?.mediaType === 'video' ? 'Video' : v?.mediaType === 'link' ? 'Pieza en link' : 'Imagen'
   return <div className="thumb-ph"><span>{icon}</span><small>{txt} · abrir para ver</small></div>
 }
 
@@ -45,12 +74,13 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
     let payload = null
     if (type === 'guion' && draft.trim() && draft !== latest?.content) payload = { content: draft }
     const project = view.projects.find((p) => p.clientId === (d?.clientId || meta.clientId))
+    if (type === 'landing' && link.trim() && link.trim() !== latest?.url) payload = { mediaType: 'landing', url: link.trim() }
     if (type === 'creatividad' && link.trim()) payload = { mediaType: 'link', url: link.trim() }
     else if (type === 'creatividad' && media) {
       const fid = actions.addFile({ ...media, clientId: d?.clientId || meta.clientId, projectId: project?.id, shared: true, kind: 'media' })
       payload = { mediaType: media.mime.startsWith('video') ? 'video' : 'image', url: 'file:' + fid, name: media.name }
     }
-    if (!d && !payload) return alert(type === 'guion' ? 'Escribí el guion.' : 'Subí la imagen o pegá el link del video.')
+    if (!d && !payload) return alert(type === 'guion' ? 'Escribí el guion.' : type === 'landing' ? 'Pegá el link de la landing.' : 'Subí la imagen o pegá el link del video.')
     if (!d && meta.scriptId) { const nid = actions.produceFrom(meta.scriptId, payload, send); onClose(); go(`#/deliverable/${nid}`); return }
     const newId = actions.saveDeliverable(d ? { id: d.id, ...meta } : { ...meta, projectId: project?.id }, payload, send)
     setEditing(false); setDraft(''); setMedia(null); setLink(''); setShowV(null)
@@ -68,13 +98,18 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
       })()}
       {!d && !meta.scriptId && <div className="grid2">
         <Field label="Cliente"><select value={meta.clientId} onChange={(e) => setMeta({ ...meta, clientId: e.target.value })}>{view.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-        <Field label="Tipo"><select value={meta.type} onChange={(e) => setMeta({ ...meta, type: e.target.value })}><option value="guion">Guion</option><option value="creatividad">Creatividad (imagen/video)</option></select></Field>
+        <Field label="Tipo"><select value={meta.type} onChange={(e) => setMeta({ ...meta, type: e.target.value })}><option value="guion">Guion</option><option value="creatividad">Creatividad (imagen/video)</option><option value="landing">Landing page</option></select></Field>
       </div>}
       {!meta.scriptId && <div className="grid2">
-        <Field label="Título"><input value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} placeholder={type === 'guion' ? 'Guion #1 — Hook de dolor' : 'Anuncio #1 — Video testimonio'} /></Field>
+        <Field label="Título"><input value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} placeholder={type === 'guion' ? 'Guion #1 — Hook de dolor' : type === 'landing' ? 'Landing principal' : 'Anuncio #1 — Video testimonio'} /></Field>
         <Field label="Mes de producción"><select value={meta.month} onChange={(e) => setMeta({ ...meta, month: e.target.value })}>{[-2, -1, 0, 1, 2].map((n) => { const m = addMonths(monthKey(), n); return <option key={m} value={m}>{monthLabel(m)}</option> })}</select></Field>
       </div>}
-      {type === 'guion'
+      {type === 'landing'
+        ? <Field label={d ? `Nueva versión (${d.versions.length + 1})` : 'Link de la landing'} hint={d ? 'Si corregiste sobre el mismo link, pegalo igual: se guarda como versión nueva.' : 'Ej.: https://cliente.pages.dev'}>
+          <input placeholder="https://…" value={link} onChange={(e) => setLink(e.target.value)} />
+          {d && <button type="button" className="link sm mt-s" onClick={() => setLink(latest?.url || '')}>Usar el mismo link</button>}
+        </Field>
+        : type === 'guion'
         ? <Field label={d ? `Versión ${d.versions.length + 1}` : 'Guion'}><textarea rows={10} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={'HOOK: …\n\nDESARROLLO: …\n\nCTA: …'} /></Field>
         : <Field label={d ? `Nueva versión (${d.versions.length + 1})` : 'Pieza'} hint="Imágenes: se comprimen solas. Videos: subilos a Google Drive (compartido con link) y pegá el link abajo.">
           <input type="file" accept="image/*,video/*" onChange={async (e) => { try { setMedia(await readFile(e.target.files[0])) } catch (err) { alert(err.message) } }} />
@@ -101,7 +136,7 @@ export function DeliverableModal({ id, defaults = {}, onClose }) {
     <Modal title={d.title} onClose={onClose} wide footer={footer}>
       <div className="row gap wrap mb">
         <DelivBadge status={d.status} />
-        <Badge color="#475569">{type === 'guion' ? '📝 Guion' : '🎨 Creatividad'}</Badge>
+        <Badge color="#475569">{type === 'guion' ? '📝 Guion' : type === 'landing' ? '🌐 Landing page' : '🎨 Creatividad'}</Badge>
         <Badge color="#475569">{monthLabel(d.month)}</Badge>
         {staff && <Badge color="#475569">{client?.name}</Badge>}
         <span className="muted sm">Versión {latest?.n}</span>
@@ -256,7 +291,7 @@ export function DelivCard({ d, showClient, picking, picked, onPick }) {
       </div>
       <div className="dbody">
         <b>{d.title}</b>
-        <small className="muted">{showClient && view.clients.find((c) => c.id === d.clientId)?.name + ' · '}{d.type === 'guion' ? 'Guion' : 'Creatividad'} · v{v?.n}</small>
+        <small className="muted">{showClient && view.clients.find((c) => c.id === d.clientId)?.name + ' · '}{d.type === 'guion' ? 'Guion' : d.type === 'landing' ? 'Landing' : 'Creatividad'} · v{v?.n}</small>
         <DelivBadge status={d.status} />
       </div>
     </button>
@@ -288,7 +323,7 @@ export default function ApprovalsPage({ clientId, embedded }) {
         {staff && <div className="row gap-s"><button className="btn" onClick={() => setBulk(true)}>⧉ Cargar en lote</button><button className="btn primary" onClick={() => setCreating(true)}>+ Nuevo entregable</button></div>}</div>}
       <div className="toolbar">
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
-        <select value={type} onChange={(e) => setType(e.target.value)}><option value="all">Guiones y creatividades</option><option value="guion">Solo guiones</option><option value="creatividad">Solo creatividades</option></select>
+        <select value={type} onChange={(e) => setType(e.target.value)}><option value="all">Guiones y creatividades</option><option value="guion">Solo guiones</option><option value="creatividad">Solo creatividades</option><option value="landing">Solo landings</option></select>
         {staff && !picking && <button className="btn sm" onClick={() => { setPicking(true); setPicked([]); setDl('') }}>⬇ Descargar</button>}
         {embedded && staff && <><button className="btn sm" onClick={() => setBulk(true)}>⧉ En lote</button><button className="btn primary sm" onClick={() => setCreating(true)}>+ Entregable</button></>}
       </div>

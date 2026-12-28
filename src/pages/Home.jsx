@@ -83,8 +83,8 @@ export function ClientHome() {
         <Card title="Lo que necesitamos de vos">
           {[...scripts, ...ads].map((d) => (
             <div key={d.id} className="action-row" onClick={() => go(`#/deliverable/${d.id}`)}>
-              <span className="ficon">{d.type === 'guion' ? '📝' : '🎨'}</span>
-              <div className="grow"><b>{d.type === 'guion' ? 'Aprobar guion' : 'Aprobar anuncio'}: {d.title}</b><small className="muted">Revisalo y aprobalo o pedinos cambios</small></div>
+              <span className="ficon">{d.type === 'guion' ? '📝' : d.type === 'landing' ? '🌐' : '🎨'}</span>
+              <div className="grow"><b>{d.type === 'guion' ? 'Aprobar guion' : d.type === 'landing' ? 'Revisar landing' : 'Aprobar anuncio'}: {d.title}</b><small className="muted">Revisalo y aprobalo o pedinos cambios</small></div>
               <span className="btn primary sm">Revisar</span>
             </div>
           ))}

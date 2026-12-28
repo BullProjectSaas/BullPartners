@@ -187,6 +187,10 @@ export function FileList({ files, canManage }) {
 }
 
 /* -------- Comentarios -------- */
+function Shot({ id }) {
+  const src = useSrc('file:' + id)
+  return src ? <a href={src} target="_blank" rel="noreferrer" className="shot" onClick={(e) => { e.preventDefault(); const w = window.open(); if (w) w.document.write(`<img src="${src}" style="max-width:100%">`) }}><img src={src} alt="captura" /></a> : <span className="shot ph">🖼</span>
+}
 export function Comments({ targetType, targetId, clientId }) {
   const { view, user, actions } = useStore()
   const [text, setText] = useState('')
@@ -215,12 +219,18 @@ export function Comments({ targetType, targetId, clientId }) {
     setMentions((m) => [...new Set([...m, u.id])])
     setTimeout(() => { el.focus(); el.setSelectionRange(before.length, before.length) }, 0)
   }
+  const [shots, setShots] = useState([])
+  const addShots = async (files) => {
+    for (const f of files) { if (!f.type.startsWith('image/')) continue; try { const r = await readFile(f); setShots((s) => [...s, r]) } catch (err) { alert(err.message) } }
+  }
   const send = (e) => {
     e.preventDefault()
-    if (!text.trim()) return
+    if (!text.trim() && !shots.length) return
     const ids = mentions.filter((id) => { const u = view.users.find((x) => x.id === id); return u && text.includes('@' + u.name) })
-    actions.addComment(targetType, targetId, clientId, text.trim(), staff && internal, ids)
-    setText(''); setMentions([]); setQ(null)
+    const isInt = staff && internal
+    const fileIds = shots.map((f) => actions.addFile({ ...f, clientId, shared: !isInt, kind: 'capture' }))
+    actions.addComment(targetType, targetId, clientId, text.trim() || '📎 Captura', isInt, ids, fileIds)
+    setText(''); setMentions([]); setQ(null); setShots([])
   }
   const render = (t) => {
     const names = people.concat(view.users).map((u) => u.name).filter(Boolean).sort((a, b) => b.length - a.length)
@@ -239,13 +249,14 @@ export function Comments({ targetType, targetId, clientId }) {
             <div>
               <div className="comment-h"><b>{u?.name || 'Usuario'}</b><small>{fmtDateTime(c.at)}</small>{c.internal && <Badge color="#7C3AED">Interno</Badge>}</div>
               <p>{render(c.text)}</p>
+              {c.files?.length > 0 && <div className="shots">{c.files.map((fid) => <Shot key={fid} id={fid} />)}</div>}
             </div>
           </div>
         )
       })}
       <form onSubmit={send} className="comment-form">
         <div style={{ position: 'relative' }}>
-          <textarea ref={ta} rows={2} placeholder="Escribí un comentario… (usá @ para mencionar a alguien)" value={text} onChange={onChange}
+          <textarea ref={ta} rows={2} onPaste={(e) => { const imgs = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/')); if (imgs.length) { e.preventDefault(); addShots(imgs) } }} placeholder="Escribí un comentario… (usá @ para mencionar a alguien)" value={text} onChange={onChange}
             onKeyDown={(e) => {
               if (matches.length) {
                 if (e.key === 'ArrowDown') { e.preventDefault(); setHi((hi + 1) % matches.length); return }
@@ -261,9 +272,13 @@ export function Comments({ targetType, targetId, clientId }) {
             </button>)}
           </div>}
         </div>
+        {shots.length > 0 && <div className="shots">{shots.map((f, i) => <span key={i} className="shot-new"><img src={f.url} alt="" /><button type="button" onClick={() => setShots((s) => s.filter((_, j) => j !== i))}>✕</button></span>)}</div>}
         <div className="row between">
-          {staff ? <label className="check"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Solo equipo interno</label> : <span />}
-          <button className="btn primary sm" disabled={!text.trim()}>Comentar</button>
+          <span className="row gap">
+            <label className="btn ghost sm" title="Adjuntar captura de pantalla">📎 Captura<input type="file" accept="image/*" multiple hidden onChange={(e) => { addShots([...e.target.files]); e.target.value = '' }} /></label>
+            {staff && <label className="check"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Solo equipo interno</label>}
+          </span>
+          <button className="btn primary sm" disabled={!text.trim() && !shots.length}>Comentar</button>
         </div>
       </form>
     </div>
