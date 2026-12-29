@@ -24,7 +24,7 @@ service cloud.firestore {
       allow read: if staff() || clientOf(cid);
       allow write: if admin();
       // Ventas cargadas a mano (sin código): las puede cargar el equipo y el propio cliente.
-      allow update: if (staff() || clientOf(cid)) && onlyChanges(['manualSales']);
+      allow update: if (staff() && onlyChanges(['manualSales', 'campaign', 'adsStatus', 'adsCampaigns', 'adsStatusAt'])) || (clientOf(cid) && onlyChanges(['manualSales']));
     }
     match /projects/{id} {
       allow read: if staff() || mine();

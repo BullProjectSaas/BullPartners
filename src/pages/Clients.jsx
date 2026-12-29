@@ -9,6 +9,7 @@ import { MetricsOverview } from './Overview.jsx'
 import ApprovalsPage, { DelivCard } from './Deliverables.jsx'
 import ReportsPage from './Reports.jsx'
 import FilesPage from './Files.jsx'
+import CampaignNotes from './CampaignNotes.jsx'
 
 function SalesConnection({ f, setF, conn, setConn }) {
   const [accounts, setAccounts] = useState(null)
@@ -249,11 +250,12 @@ export function ClientDetail({ id }) {
         </div>}
       </div>
       <Tabs value={tab} onChange={setTab} tabs={[
-        { id: 'overview', label: 'Resumen' }, { id: 'tasks', label: 'Tareas' },
+        { id: 'overview', label: 'Resumen' }, { id: 'campaign', label: 'Campaña' }, { id: 'tasks', label: 'Tareas' },
         { id: 'approvals', label: 'Entregables', count: waiting + changes }, { id: 'reports', label: 'Reportes' }, { id: 'files', label: 'Archivos' },
       ]} />
       <div className="mt">
         {tab === 'overview' && <ClientOverview client={client} />}
+        {tab === 'campaign' && <CampaignNotes key={client.id} client={client} />}
         {tab === 'tasks' && <TasksPage clientId={id} embedded />}
         {tab === 'approvals' && <ApprovalsPage clientId={id} embedded />}
         {tab === 'reports' && <ReportsPage clientId={id} embedded />}

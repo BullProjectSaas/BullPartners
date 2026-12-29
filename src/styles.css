@@ -557,3 +557,10 @@ table.ov { width: 100%; border-collapse: collapse; font-variant-numeric: tabular
 .shot.ph { width: 120px; height: 84px; display: grid; place-items: center; background: var(--soft); border-radius: 8px; }
 .shot-new { position: relative; }
 .shot-new button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #DC2626; color: #fff; font-size: 11px; cursor: pointer; }
+
+.cn-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 18px; margin-bottom: 8px; }
+.cn-grid > div { display: grid; gap: 3px; }
+.cn-grid .wide { grid-column: span 2; }
+.cn-grid small { color: var(--muted); font-size: 12px; }
+.cn-checks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 16px; }
+@media (max-width: 700px) { .cn-grid { grid-template-columns: 1fr 1fr; } .cn-checks { grid-template-columns: 1fr; } }

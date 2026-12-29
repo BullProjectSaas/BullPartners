@@ -578,6 +578,9 @@ function buildActions(mutate, getUser, getDb) {
     deleteManualSale(clientId, id) {
       mutate((db) => { const c = db.clients.find((x) => x.id === clientId); if (c) c.manualSales = (c.manualSales || []).filter((m) => m.id !== id) })
     },
+    saveCampaignNotes(clientId, campaign) {
+      mutate((db) => { const c = db.clients.find((x) => x.id === clientId); if (c) c.campaign = campaign })
+    },
     setAdsStatus(clientId, adsStatus, adsCampaigns) {
       mutate((db) => { const c = db.clients.find((x) => x.id === clientId); if (c) Object.assign(c, { adsStatus, adsCampaigns, adsStatusAt: now() }) })
     },
